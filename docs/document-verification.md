@@ -22,6 +22,7 @@ Approve button works:
 
 | Method | When to use it |
 |---|---|
+| Original shown live on a video call | The driver holds each original to the camera on a WhatsApp or Meet video call. Ask them to tilt it for the light, show both sides and the plate on the vehicle. Note the date and time. Works fully online. |
 | Original document seen in person | The driver came to an Aarohan office or meeting point with the originals. Best method. |
 | Confirmed with the issuer | You phoned or visited the issuer and they confirmed the number and name. Write who you spoke to and any reference. |
 | Checked in an official system | A government or insurer system you were given access to. |
@@ -33,9 +34,8 @@ Approve button works:
 4. **Insurance certificate**: phone the insurer's office with the policy number and ask them to confirm the name, plate and dates. Note the person and reference.
 5. **Certificate of fitness**: original seen with the sticker or number, or confirmed with the testing station that issued it.
 
-## Practical rule for the pilot
-Ask every new captain to bring the originals to one meeting point in Lilongwe before the first trip. With a small number of
-captains this takes minutes each and is the only check that really catches forged paper. For a large number later, ask DRTSS and
+## Practical rule for the pilot (online)
+Do a short video call with every new captain before the first trip: originals to the camera, then the vehicle and plate. Confirm the insurance by phoning the insurer. A call is weaker than holding the paper, so for a first few captains an in-person check is still best if one is convenient. For a large number later, ask DRTSS and
 one or two insurers for a formal arrangement to confirm documents quickly.
 
 ## Re-checking

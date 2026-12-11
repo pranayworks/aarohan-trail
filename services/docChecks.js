@@ -15,12 +15,13 @@ const SOURCES = [
   ['CERTIFICATE_OF_FITNESS', 'Certificate of fitness']
 ];
 const METHODS = {
+  VIDEO_CALL_ORIGINAL: 'Original shown live on a video call',
   IN_PERSON_ORIGINAL: 'Original document seen in person',
   ISSUER_CONFIRMED: 'Confirmed with the issuer (DRTSS, the insurer or the National Registration Bureau)',
   OFFICIAL_SYSTEM: 'Checked in an official system'
 };
-// These two need a short note saying who confirmed it or what the reference was.
-const NEEDS_NOTE = new Set(['ISSUER_CONFIRMED', 'OFFICIAL_SYSTEM']);
+// These need a short note: who confirmed it and any reference, or the date and time of the video call.
+const NEEDS_NOTE = new Set(['ISSUER_CONFIRMED', 'OFFICIAL_SYSTEM', 'VIDEO_CALL_ORIGINAL']);
 
 class CheckError extends Error { constructor(m, status = 400) { super(m); this.status = status; } }
 
