@@ -9,7 +9,7 @@
 [COMPANY_NAME] (registration number: [COMPANY_REGISTRATION_NUMBER], registered office address: [REGISTERED_OFFICE_ADDRESS], [CITY_AND_COUNTRY]) operates the Aarohan digital platform. Aarohan connects independent drivers and couriers with passengers and parcel senders. [COMPANY_NAME] is a technology platform and does not itself provide transportation or logistics services; drivers and couriers are independent contractors and not employees of [COMPANY_NAME].
 
 ### 2. User Accounts & Eligibility
-You must be 18 years of age or older to register or use the Aarohan platform. You agree to provide accurate, current, and complete registration details, verify your phone number via SMS OTP, and maintain the confidentiality of your credentials. Only one personal account is permitted per individual.
+You must be 18 years of age or older to register or use the Aarohan platform. You agree to provide accurate, current, and complete registration details, verify your email address with a one-time code, and maintain the confidentiality of your credentials. Only one personal account is permitted per individual.
 
 ### 3. Bookings and Fares
 An estimated fare is calculated and presented in the mobile application before ride or parcel booking confirmation. The final fare may adjust for recorded intermediate stops, waiting time exceeding [FREE_WAITING_MINUTES] minutes, and route deviations. Gratuities (tips) are entirely optional and 100% disbursed to the driver partner.
@@ -42,7 +42,7 @@ The in-app SOS safety trigger notifies the Aarohan 24/7 Safety Desk and designat
 Riders and drivers rate each other following completed trips. Accounts with ratings falling below [MINIMUM_RATING_THRESHOLD] or subject to credible safety reports will undergo review and possible deactivation.
 
 ### 13. Data Retention and Dispute Records
-Trip logs, GPS breadcrumbs, communication transcripts, and transaction records are retained for [DATA_RETENTION_MONTHS] months for safety, auditing, insurance investigation, and statutory compliance. Detailed information is set forth in our Privacy Policy.
+Trip logs, GPS breadcrumbs, communication transcripts, and transaction records are retained for [DATA_RETENTION_MONTHS] months for safety, auditing, insurance investigation, and statutory compliance. Driver verification documents and face photos are kept as set out in our Privacy Policy, which also explains your rights under the Data Protection Act, 2024.
 
 ### 14. Limitation of Liability
 To the maximum extent permitted by the laws of [GOVERNING_COUNTRY], [COMPANY_NAME] provides the platform on an "as-is" and "as-available" basis without warranties of any kind. [COMPANY_NAME] is not liable for indirect, incidental, or consequential damages resulting from platform use.
