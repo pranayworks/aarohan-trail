@@ -24,6 +24,7 @@ class DispatchService {
   constructor() {
     this.offerTimers = new Map(); // tripId -> NodeJS timeout
     this.gpsThrottle = new Map(); // driverId -> timestamp ms of last DB save
+    this.emptyRetries = new Map(); // tripId -> how many times we waited and searched again with nobody eligible
     this.io = null;
   }
 
@@ -48,7 +49,7 @@ class DispatchService {
   // ---------------------------------------------------------------------------
   // 1. Spatial Driver Discovery from PostgreSQL
   // ---------------------------------------------------------------------------
-  async findNearbyDrivers(pickupLat, pickupLng, tierId = null, maxRadiusKm = 7.0) {
+  async findNearbyDrivers(pickupLat, pickupLng, tierId = null, maxRadiusKm = 7.0, opts = {}) {
     const pLat = parseFloat(pickupLat);
     const pLng = parseFloat(pickupLng);
     const radiusKm = parseFloat(maxRadiusKm) || 7.0;
@@ -66,6 +67,11 @@ class DispatchService {
     const freshSeconds = parseInt(process.env.DRIVER_GPS_FRESH_SECONDS, 10) || defaultFreshSeconds;
     const freshWindowMs = freshSeconds * 1000;
     const freshCutoff = new Date(Date.now() - freshWindowMs);
+    // Offers (not the map) may also reach drivers whose last fix is older: a phone in a pocket or a captain
+    // switching apps stops sending GPS for a few minutes but is still online and can answer a push or the app.
+    // Fresh drivers always come first; these "stale" ones are tried after them, nearest first.
+    const staleMinutes = parseInt(process.env.DISPATCH_STALE_GPS_MINUTES, 10) || 45;
+    const queryCutoff = opts.includeStale ? new Date(Date.now() - Math.max(staleMinutes * 60000, freshWindowMs)) : freshCutoff;
 
     const maxDebtLimit = require('./commissionLimit').limitMWK();
     const where = {
@@ -83,7 +89,7 @@ class DispatchService {
         lte: pLng + lngDelta
       },
       lastLocationAt: {
-        gte: freshCutoff
+        gte: queryCutoff
       },
       user: {
         status: 'ACTIVE'
@@ -130,13 +136,34 @@ class DispatchService {
             timestamp: driver.lastLocationAt ? driver.lastLocationAt.getTime() : Date.now()
           },
           distanceKm: parseFloat(distKm.toFixed(2)),
-          etaMinutes: Math.max(2, Math.ceil(distKm * 2.2))
+          etaMinutes: Math.max(2, Math.ceil(distKm * 2.2)),
+          staleLocation: !!(driver.lastLocationAt && driver.lastLocationAt < freshCutoff)
         });
       }
     }
 
-    // Sort Nearest First
-    matches.sort((a, b) => a.distanceKm - b.distanceKm);
+    // Fresh GPS first, then older fixes; each group nearest first
+    matches.sort((a, b) => (a.staleLocation - b.staleLocation) || (a.distanceKm - b.distanceKm));
+
+    // Last resort for offers: captains who are online (right type, approved) but have never sent a position.
+    // They cannot be ranked by distance, so they go to the very end of the queue.
+    if (opts.includeUnlocated) {
+      const seen = new Set(matches.map((m) => m.driverId));
+      const unlocatedWhere = { approvalStatus: 'APPROVED', availability: 'ONLINE', commissionDebtMWK: { lt: maxDebtLimit }, currentLat: null, user: { status: 'ACTIVE' } };
+      if (where.vehicle) unlocatedWhere.vehicle = where.vehicle;
+      const unlocated = await prisma.driver.findMany({ where: unlocatedWhere, include: { user: { select: { id: true, name: true, phone: true } }, vehicle: true }, take: 5 });
+      for (const driver of unlocated) {
+        if (seen.has(driver.id)) continue;
+        matches.push({
+          driverId: driver.id, id: driver.id, userId: driver.userId,
+          name: driver.user?.name || 'Captain Partner', phone: driver.user?.phone || '',
+          plate: driver.vehicle?.plateNumber || '', plateNumber: driver.vehicle?.plateNumber || '',
+          carModel: driver.vehicle?.makeModel || '', vehicleType: driver.vehicle?.type?.toLowerCase() || 'cab',
+          rating: driver.rating, tripsCompleted: driver.tripsCompleted,
+          location: null, distanceKm: null, etaMinutes: null, staleLocation: true, unlocated: true
+        });
+      }
+    }
     return matches;
   }
 
@@ -253,7 +280,7 @@ class DispatchService {
     }
 
     // Find nearby eligible drivers in corridor
-    const nearby = await this.findNearbyDrivers(trip.pickupLat, trip.pickupLng, trip.tier, parseFloat(process.env.DISPATCH_RADIUS_KM) || 30.0); // wide search so a ride is not missed when few captains are online
+    const nearby = await this.findNearbyDrivers(trip.pickupLat, trip.pickupLng, trip.tier, parseFloat(process.env.DISPATCH_RADIUS_KM) || 30.0, { includeStale: true, includeUnlocated: true }); // wide search so a ride is not missed when few captains are online
 
     // Filter out drivers who already received an offer for this trip
     const offeredDriverIds = new Set(trip.offers.map(o => o.driverId));
@@ -278,11 +305,43 @@ class DispatchService {
     });
     const pendingOfferDriverIds = new Set(activeOffers.map(o => o.driverId));
 
-    const eligible = nearby.filter(d => 
+    let eligible = nearby.filter(d => 
       !offeredDriverIds.has(d.driverId) &&
       !busyDriverIds.has(d.driverId) &&
       !pendingOfferDriverIds.has(d.driverId)
     );
+
+    // Second chance: a captain who simply did not answer in 15 seconds (phone asleep, app just waking) is offered
+    // the ride once more. A captain who pressed Decline is never asked again for this trip.
+    if (eligible.length === 0) {
+      const declined = new Set(trip.offers.filter(o => o.status === 'REJECTED').map(o => o.driverId));
+      const tries = new Map();
+      for (const o of trip.offers) tries.set(o.driverId, (tries.get(o.driverId) || 0) + 1);
+      eligible = nearby.filter(d =>
+        !declined.has(d.driverId) && (tries.get(d.driverId) || 0) < 2 &&
+        !busyDriverIds.has(d.driverId) && !pendingOfferDriverIds.has(d.driverId)
+      );
+    }
+
+    // Nobody to ask right now. A captain may be a few seconds from reconnecting, so keep searching for up to
+    // about 80 seconds after the request before telling the rider that no captain was found.
+    if (eligible.length === 0) {
+      const waited = this.emptyRetries.get(tripId) || 0;
+      const ageMs = Date.now() - new Date(trip.createdAt).getTime();
+      if (waited < 10 && ageMs < 90000) {
+        this.emptyRetries.set(tripId, waited + 1);
+        this.clearOfferTimer(tripId);
+        const retry = setTimeout(() => {
+          this.offerTimers.delete(tripId);
+          this.startDispatch(tripId).catch((e) => console.warn('[Dispatch] Retry failed:', e.message));
+        }, 8000);
+        if (retry.unref) retry.unref();
+        this.offerTimers.set(tripId, retry);
+        console.log(`[Dispatch] Nobody eligible for trip ${tripId} yet. Searching again in 8s (${waited + 1}/10).`);
+        return null;
+      }
+    }
+    this.emptyRetries.delete(tripId);
 
     // If no eligible drivers remain in the queue
     if (eligible.length === 0) {

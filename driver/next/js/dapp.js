@@ -119,7 +119,17 @@
   // Inside the Android app the phone keeps tracking even when the screen is off (a foreground service), and push
   // notifications wake the phone for ride offers. In a normal browser this part is skipped.
   var native = function () { return window.driverCapacitorBridge && window.driverCapacitorBridge.isNative; };
+  // Heartbeat: a parked captain's phone may stop reporting position changes, and the server only offers rides to
+  // captains with a recent position. While online, re-send the last known position every 25 seconds.
+  var beat = null;
+  AR.D._startBeat = function () {
+    if (beat) return;
+    beat = setInterval(function () {
+      try { if (AR.D.coords && AR.D.coords.lat != null && AR.store()) AR.store().sendDriverLocation(AR.D.coords); } catch (_) {}
+    }, 25000);
+  };
   AR.D.startGps = function () {
+    AR.D._startBeat();
     if (native() && !AR.map.testOn()) {
       var st = AR.store(); window.mwendoSocket = st && st.socket;
       window.updateDriverMarkerPosition = function (lat, lng, heading) { AR.D.coords = { lat: lat, lng: lng, heading: heading || 0 }; if (AR.D.onMove) AR.D.onMove(AR.D.coords); };
@@ -139,5 +149,5 @@
       if (Date.now() - lastSent > 4000 && AR.store()) { lastSent = Date.now(); AR.store().sendDriverLocation(AR.D.coords); }
     }, function () { if (AR.D.onGpsError) AR.D.onGpsError(); }, { enableHighAccuracy: true, maximumAge: 4000, timeout: 15000 });
   };
-  AR.D.stopGps = function () { if (native()) { try { window.driverCapacitorBridge.stopBackgroundGeolocation(); } catch (_) {} } if (watchId != null) { if (AR.D._testTimer) { clearInterval(watchId); AR.D._testTimer = false; } else if (navigator.geolocation) navigator.geolocation.clearWatch(watchId); } watchId = null; };
+  AR.D.stopGps = function () { if (beat) { clearInterval(beat); beat = null; } if (native()) { try { window.driverCapacitorBridge.stopBackgroundGeolocation(); } catch (_) {} } if (watchId != null) { if (AR.D._testTimer) { clearInterval(watchId); AR.D._testTimer = false; } else if (navigator.geolocation) navigator.geolocation.clearWatch(watchId); } watchId = null; };
 })();
