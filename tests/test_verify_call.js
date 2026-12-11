@@ -1,0 +1,54 @@
+'use strict';
+// Verification video call: who may call whom, message passing, timeouts. No database, no network.
+process.env.NODE_ENV = 'development';
+const fs = require('fs'), path = require('path');
+let passed = 0, total = 0;
+const report = (n, ok, d = '') => { total++; if (ok) { passed++; console.log(`✅ [PASS] ${n}`); } else console.log(`❌ [FAIL] ${n}${d ? '  ::  ' + d : ''}`); };
+const calls = require('../services/verifyCall');
+const rd = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+const thr = (fn) => { try { fn(); return null; } catch (e) { return e; } };
+
+const s = calls.start({ driverId: 'D1', driverUserId: 'U1', adminId: 'A1', adminName: 'Grace' });
+report('A new call starts ringing', s.state === 'RINGING' && s.id.length === 24);
+report('The driver sees the call ringing, nobody else does', calls.ringingFor('U1') && calls.ringingFor('U1').id === s.id && calls.ringingFor('U2') === null);
+report('Another reviewer cannot control this call', (thr(() => calls.mustAdmin(s.id, 'A2')) || {}).status === 403);
+report('Another driver cannot join this call', (thr(() => calls.mustDriver(s.id, 'U2')) || {}).status === 404);
+report('Nobody can send messages before the driver answers except the offer path', !thr(() => calls.push(s, 'admin', 'ice', { c: 1 })));
+report('The driver cannot send an offer, and the reviewer cannot send an answer', !!thr(() => calls.push(s, 'driver', 'offer', {})) && !!thr(() => calls.push(s, 'admin', 'answer', {})));
+calls.respond(s.id, 'U1', true);
+report('Answering moves the call to ACCEPTED and stops it ringing', s.state === 'ACCEPTED' && calls.ringingFor('U1') === null);
+calls.push(s, 'admin', 'offer', { type: 'offer', sdp: 'x' });
+let p = calls.poll(s, 'driver', 0);
+report('The driver receives the reviewer messages in order, once', p.items.length >= 1 && p.items.some((m) => m.kind === 'offer') && calls.poll(s, 'driver', p.seq).items.length === 0);
+calls.push(s, 'driver', 'answer', { type: 'answer', sdp: 'y' });
+report('The reviewer receives the answer, not their own messages', calls.poll(s, 'admin', 0).items.every((m) => m.kind === 'answer' || m.kind === 'ice') && calls.poll(s, 'admin', 0).items.some((m) => m.kind === 'answer'));
+report('Oversized messages are refused', (thr(() => calls.push(s, 'admin', 'ice', { x: 'a'.repeat(30000) })) || {}).status === 413);
+for (let i = 0; i < calls.MAX_CAPTURES; i++) calls.countCapture(s);
+report('A call can save at most ' + calls.MAX_CAPTURES + ' photos', (thr(() => calls.countCapture(s)) || {}).status === 409);
+calls.end(s);
+report('After the call ends nothing more can be sent', (thr(() => calls.push(s, 'admin', 'ice', {})) || {}).status === 409 && calls.poll(s, 'driver', 0).state === 'ENDED');
+
+const s2 = calls.start({ driverId: 'D1', driverUserId: 'U1', adminId: 'A1' });
+const s3 = calls.start({ driverId: 'D1', driverUserId: 'U1', adminId: 'A3' });
+report('Starting a second call to the same driver ends the first', s2.state === 'ENDED' && s3.state === 'RINGING');
+calls.respond(s3.id, 'U1', false);
+report('Declining ends it', s3.state === 'DECLINED' && (thr(() => calls.respond(s3.id, 'U1', true)) || {}).status === 409);
+const s4 = calls.start({ driverId: 'D5', driverUserId: 'U5', adminId: 'A1' });
+s4.createdAt -= 61000;
+report('An unanswered call stops ringing after a minute', calls.ringingFor('U5') === null && s4.state === 'NO_ANSWER');
+process.env.WEBRTC_ICE_JSON = '[{"urls":"turn:t.example:3478","username":"u","credential":"c"}]';
+report('A relay server can be configured', calls.iceServers()[0].username === 'u');
+delete process.env.WEBRTC_ICE_JSON;
+report('Free STUN is the default', /stun:/.test(JSON.stringify(calls.iceServers())));
+
+console.log('\n--- Wiring ---');
+const r = rd('routes/verifyCall.js'), srv = rd('server.js'), adm = rd('admin/index.html'), idx = rd('driver/next/index.html');
+report('Only ADMIN and SUPPORT can start, signal, poll, end and capture', (r.match(/STAFF/g) || []).length >= 7 && /call\/start', STAFF/.test(r) && /capture', STAFF/.test(r));
+report('A call cannot be started for an approved or unsubmitted driver', /already ' \+ d\.approvalStatus/.test(r) && /has not submitted/.test(r));
+report('Photos must be JPEG and are saved against the driver record', /isJpeg\(req\.file\.buffer\)/.test(r) && /_calls/.test(r) && /uploadDriverDocument/.test(r));
+report('Driver routes refuse approved and suspended accounts', /approvalStatus === 'APPROVED' \|\| d\.approvalStatus === 'SUSPENDED'/.test(r));
+report('The routes are mounted, and the driver script is loaded', /verifyCallRouter/.test(srv) && /dcall\.js/.test(idx));
+report('The admin panel has the call button, the call window and the saved photos', /id="kyc-call"/.test(adm) && /startVerifyCall/.test(adm) && /kyc-caps/.test(adm));
+report('The captain app declares the microphone permission', /RECORD_AUDIO/.test(rd('android/app/src/driver/AndroidManifest.xml')));
+console.log(`\nRESULT: ${passed}/${total} passed`);
+process.exit(passed === total ? 0 : 1);

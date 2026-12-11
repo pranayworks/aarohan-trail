@@ -9,6 +9,7 @@ confirm each document in a way that cannot be faked from a phone. Approval is bl
 - The same photo cannot be used twice, for another document or by another driver.
 - One National ID, one licence number and one plate per account.
 - Live face check (turn right, left, up, down) compared by a person with the ID photo.
+- A built-in video call (admin panel, driver review, "Start video call"): the reviewer rings the driver inside Aarohan Captain, asks to see each original, and saves still photos of the live video against the application.
 - Licence, registration, insurance and fitness dates must still be valid when the driver applies.
 
 ## Added now (admin panel, driver review, "Are the documents genuine?")
@@ -48,3 +49,15 @@ verification records so changed documents are checked again.
 ## Not claimed
 I did not find a public online service that checks Malawi licences, fitness certificates or insurance certificates, so none is used. If
 DRTSS or an insurer offers one, it can be added as another "Checked in an official system" source.
+
+## Video call from the admin panel
+1. Open the driver in Drivers, Pending, Review. Press **Start video call** under "Are the documents genuine?".
+2. The driver's phone rings inside Aarohan Captain (they must have the app open and signed in). If there is no answer after a minute, phone them and ask them to open the app.
+3. Ask for each original in turn, then the vehicle and number plate. Press **Take photo** on every clear frame. Photos are saved with the application (up to 20 per call) and shown in the review window.
+4. Then set "How each document was verified" to "Original shown live on a video call" and write the date and time.
+
+Limits to know:
+- The captain app needs the camera and microphone. The microphone permission is new, so the captains' app (APK) must be rebuilt for audio. Without audio, video still works and you can talk on the phone.
+- Free STUN servers connect many but not all mobile networks. If calls fail, add a relay (TURN) server in the `WEBRTC_ICE_JSON` setting.
+- A call lives in server memory, so a restart ends it.
+- Only a driver whose application is submitted and waiting can be called.

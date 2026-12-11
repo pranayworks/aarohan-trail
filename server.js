@@ -38,6 +38,7 @@ const sosRouter = require('./routes/sos');
 const meRouter = require('./routes/me');
 const adminUsersRouter = require('./routes/adminUsers');
 const driverApplicationRouter = require('./routes/driverApplication');
+const verifyCallRouter = require('./routes/verifyCall');
 const adsRouter = require('./routes/ads');
 const adminDataRouter = require('./routes/adminData');
 
@@ -464,6 +465,7 @@ app.use('/api', meRouter);
 app.use('/api', adminUsersRouter);
 app.use('/api', promoRouter);
 app.use('/api', driverApplicationRouter);
+app.use('/api', verifyCallRouter);
 app.use('/api', adsRouter);
 app.use('/api', adminDataRouter);
 app.use('/api', notificationsRouter);
