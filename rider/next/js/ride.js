@@ -315,9 +315,11 @@
   });
 
   // --------------------------------------------------------------- helpers
-  R.share = function () {
+  R.share = async function () {
     var t = R.cur || {}, d = driverOf(t), v = dVeh(d), T = AR.trip;
     var text = 'I am travelling with Aarohan.\nCaptain: ' + dName(d) + (v.plate ? ' (' + v.plate + ')' : '') + '\nVehicle: ' + v.model + (v.color ? ', ' + v.color : '') + '\nFrom: ' + (T.pickup ? T.pickup.name : '') + '\nTo: ' + (T.dest ? T.dest.name : '');
+    // A private live link: the person you send it to sees the route and the captain's position, with no app needed.
+    try { if (t.id) { var r = await AR.api('/trips/' + t.id + '/share', { method: 'POST', body: {} }); if (r && r.url) text += '\nFollow my trip live: ' + r.url; } } catch (_) { /* send the details without the link */ }
     if (navigator.share) navigator.share({ title: 'My Aarohan trip', text: text }).catch(function () {});
     else if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { AR.toast('Trip details copied. Paste them to a friend.'); });
     else AR.toast('Sharing is not supported on this device.');

@@ -747,6 +747,18 @@ class DispatchService {
       }
     });
 
+    // Email the receipt in the background (best effort: never delays or fails the trip)
+    (async () => {
+      try {
+        if (!trip.rider || !trip.rider.email) return;
+        const [u, veh] = await Promise.all([
+          trip.driver && trip.driver.userId ? prisma.user.findUnique({ where: { id: trip.driver.userId }, select: { name: true } }) : null,
+          prisma.vehicle.findFirst({ where: { driverId }, select: { makeModel: true, plateNumber: true } })
+        ]);
+        await require('./receipt').sendTripReceipt(settleResult.trip || trip, trip.rider, { user: u, vehicle: veh });
+      } catch (e) { console.warn('[Receipt] not sent:', e.message); }
+    })();
+
     return {
       trip: settleResult.trip,
       journalId: settleResult.journalId,

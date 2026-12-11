@@ -32,6 +32,7 @@ const notificationsRouter = require('./routes/notifications');
 const devRouter = require('./routes/dev');
 const ticketsRouter = require('./routes/tickets');
 const legalRouter = require('./routes/legal');
+const trackingRouter = require('./routes/tracking');
 const sosRouter = require('./routes/sos');
 const meRouter = require('./routes/me');
 const adminUsersRouter = require('./routes/adminUsers');
@@ -449,6 +450,8 @@ app.get('/api/app-config', (req, res) => {
 // MOUNT MODULAR API ROUTERS
 // =========================================================================
 app.use(legalRouter);
+app.use(trackingRouter); // /track/:token page
+app.use('/api', trackingRouter); // /api/trips/:id/share and /api/track/:token/data
 app.use('/api/auth', authRouter);
 app.use('/api', ridesRouter);
 app.use('/api', driversRouter);
