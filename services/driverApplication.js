@@ -253,4 +253,36 @@ async function hotspots() {
   return Object.values(cells).sort((a, b) => b.count - a.count).slice(0, 8);
 }
 
-module.exports = { expiredDocuments, commissionSummary, performance, hotspots, maxDebt, REQUIRED_DOCS, CHECKLIST, kycSchema, ApplyError, getApplication, saveKyc, submit, adminKyc, saveChecklist, approvalGate, strictApproval, incentives, missingFor, startOfBlantyreDay };
+
+// ---- "Move to a busier place": when a captain has waited with no trips, suggest the nearest area (within 10 km)
+// where riders asked for rides recently. Rule based, from real ride requests (no personal data used).
+function distKm(a, b, c, d) { const R = 6371, r = Math.PI / 180, dLa = (c - a) * r, dLo = (d - b) * r; const x = Math.sin(dLa / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); }
+function compass(fromLat, fromLng, toLat, toLng) {
+  const ang = (Math.atan2(toLng - fromLng, toLat - fromLat) * 180 / Math.PI + 360) % 360;
+  return ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(ang / 45) % 8];
+}
+function pickBetterSpot(trips, lat, lng, maxKm = 10, minKm = 1.5) {
+  const cells = {};
+  for (const t of trips) {
+    if (t.pickupLat == null || t.pickupLng == null) continue;
+    const la = Math.round(t.pickupLat / 0.01) * 0.01, lo = Math.round(t.pickupLng / 0.01) * 0.01, k = la.toFixed(2) + ',' + lo.toFixed(2);
+    (cells[k] = cells[k] || { lat: la, lng: lo, count: 0 }).count++;
+  }
+  const list = Object.values(cells).map((c) => ({ ...c, km: distKm(lat, lng, c.lat, c.lng) }));
+  const here = list.filter((c) => c.km < minKm).reduce((m, c) => Math.max(m, c.count), 0);
+  const best = list.filter((c) => c.km >= minKm && c.km <= maxKm && c.count >= 2 && c.count > here)
+    .sort((a, b) => (b.count / (1 + b.km / 5)) - (a.count / (1 + a.km / 5)))[0];
+  if (!best) return null;
+  return { lat: best.lat, lng: best.lng, distanceKm: Math.round(best.km * 10) / 10, direction: compass(lat, lng, best.lat, best.lng), requests: best.count, requestsHere: here };
+}
+async function betterSpot(lat, lng) {
+  for (const hours of [2, 24]) {
+    const since = new Date(Date.now() - hours * 3600000);
+    const trips = await prisma.trip.findMany({ where: { createdAt: { gte: since } }, select: { pickupLat: true, pickupLng: true }, take: 2000 });
+    const spot = pickBetterSpot(trips, lat, lng);
+    if (spot) return { ...spot, windowHours: hours };
+  }
+  return null;
+}
+
+module.exports = { betterSpot, pickBetterSpot, expiredDocuments, commissionSummary, performance, hotspots, maxDebt, REQUIRED_DOCS, CHECKLIST, kycSchema, ApplyError, getApplication, saveKyc, submit, adminKyc, saveChecklist, approvalGate, strictApproval, incentives, missingFor, startOfBlantyreDay };

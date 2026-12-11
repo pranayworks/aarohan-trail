@@ -33,6 +33,16 @@ router.get('/driver/incentives', async (req, res) => {
 const driverIdOf = async (req, res) => { const d = await prisma.driver.findFirst({ where: { userId: req.user.id, approvalStatus: 'APPROVED' }, select: { id: true } }); if (!d) { res.status(403).json({ error: 'For approved drivers only.' }); return null; } return d.id; };
 router.get('/driver/commission', async (req, res) => { try { const id = await driverIdOf(req, res); if (id) res.json({ success: true, ...(await app.commissionSummary(id)) }); } catch (e) { fail(res, e); } });
 router.get('/driver/performance', async (req, res) => { try { const id = await driverIdOf(req, res); if (id) res.json({ success: true, ...(await app.performance(id)) }); } catch (e) { fail(res, e); } });
+router.get('/driver/better-spot', async (req, res) => {
+  try {
+    const id = await driverIdOf(req, res); if (!id) return;
+    const lat = parseFloat(req.query.lat), lng = parseFloat(req.query.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return res.status(400).json({ error: 'Send your position.' });
+    const busy = await prisma.trip.findFirst({ where: { driverId: id, status: { in: ['DRIVER_ARRIVING', 'ARRIVED', 'IN_TRANSIT'] } }, select: { id: true } });
+    if (busy) return res.json({ success: true, spot: null });
+    res.json({ success: true, spot: await app.betterSpot(lat, lng) });
+  } catch (e) { fail(res, e); }
+});
 router.get('/driver/hotspots', async (req, res) => { try { const id = await driverIdOf(req, res); if (id) res.json({ success: true, areas: await app.hotspots() }); } catch (e) { fail(res, e); } });
 // The offer that is still open for this captain (used when the app is opened from a push alert, or after a weak-signal reconnect).
 router.get('/driver/pending-offer', async (req, res) => {

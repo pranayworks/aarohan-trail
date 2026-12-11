@@ -1843,7 +1843,26 @@
           '<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' + card('Driver applications', a.pendingApplications, 'waiting for review', 'drivers') + card('Commission payments', a.pendingPayments, 'waiting to be verified', 'cash-reconciliation') + card('Open tickets', a.openTickets, 'riders and drivers', 'disputes') + card('Drivers owe Aarohan', mk(a.commissionOwedMWK), 'cash trips not yet paid', 'cash-reconciliation') + '</div>' +
           '<div class="bg-surface-container-lowest rounded-2xl p-4 border border-outline-variant/30 shadow-sm"><div class="flex justify-between"><div class="text-xs font-extrabold uppercase tracking-wider text-on-surface-variant">Last 7 days</div><div class="text-xs font-bold">' + o.week.completed + ' rides, ' + mk(o.week.gross) + ' fares, ' + mk(o.week.commission) + ' commission</div></div>' +
           '<div style="display:flex;align-items:flex-end;gap:10px;height:150px;margin-top:14px">' + o.days.map((d) => '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%"><div style="font-size:10px;font-weight:700;margin-bottom:3px">' + (d.trips || '') + '</div><div style="width:100%;max-width:46px;border-radius:8px 8px 3px 3px;background:#5E6672;height:' + Math.max(3, Math.round(d.gross / maxG * 100)) + '%"></div><div style="font-size:10px;color:#5E6672;margin-top:5px">' + escapeHtml(d.date.slice(5)) + '</div></div>').join('') + '</div></div>';
+        loadAnalytics(body);
       } catch (e) { body.innerHTML = '<div class="p-6 text-center text-error font-bold">' + escapeHtml(e.message) + '</div>'; }
+    }
+    // How well matching works and where requests go unanswered (last 7 days)
+    const osmPlace = (la, lo) => 'https://www.openstreetmap.org/?mlat=' + la + '&mlon=' + lo + '#map=14/' + la + '/' + lo;
+    async function loadAnalytics(body) {
+      try {
+        const res = await authFetch('/api/admin/analytics?days=7'); const a = await res.json(); if (!res.ok) return;
+        const box = document.createElement('div'); box.className = 'bg-surface-container-lowest rounded-2xl p-4 border border-outline-variant/30 shadow-sm';
+        const maxH = Math.max(1, ...a.requestsByHour);
+        const stat = (l, v, s) => '<div><div class="text-[11px] font-bold text-on-surface-variant">' + l + '</div><div class="text-xl font-black">' + v + '</div><div class="text-[11px] text-on-surface-variant">' + s + '</div></div>';
+        box.innerHTML = '<div class="text-xs font-extrabold uppercase tracking-wider text-on-surface-variant mb-3">Matching, last 7 days</div>' +
+          '<div class="grid grid-cols-2 lg:grid-cols-5 gap-3">' + stat('Requests', a.requests, a.completed + ' completed') + stat('No captain found', a.noDriverRatePct + '%', a.noDriver + ' requests') +
+          stat('Median wait to accept', a.medianSecondsToAccept == null ? '-' : a.medianSecondsToAccept + ' s', 'request to captain accepted') + stat('Captains online now', a.driversOnlineNow, '') + stat('Completion', a.completionRatePct + '%', 'of all requests') + '</div>' +
+          '<div class="text-[11px] font-bold text-on-surface-variant mt-4">Requests by hour of day (Malawi time)</div>' +
+          '<div style="display:flex;align-items:flex-end;gap:3px;height:70px;margin-top:6px">' + a.requestsByHour.map((n, h) => '<div title="' + h + ':00 - ' + n + ' requests" style="flex:1;background:#FF6A00;border-radius:3px 3px 0 0;height:' + Math.max(2, Math.round(n / maxH * 100)) + '%;opacity:' + (n ? 1 : .2) + '"></div>').join('') + '</div>' +
+          '<div style="display:flex;justify-content:space-between;font-size:10px;color:#777"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>23h</span></div>' +
+          (a.unansweredAreas.length ? '<div class="text-[11px] font-bold text-on-surface-variant mt-4">Where requests found no captain (recruit drivers here)</div>' + a.unansweredAreas.map((c) => '<div class="text-sm mt-1"><a target="_blank" rel="noopener" style="text-decoration:underline" href="' + osmPlace(c.lat, c.lng) + '">' + c.lat + ', ' + c.lng + '</a> &middot; ' + c.count + ' requests</div>').join('') : '');
+        body.appendChild(box);
+      } catch (_) { /* analytics are optional */ }
     }
 
     // =========================================================================

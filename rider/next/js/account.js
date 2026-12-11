@@ -191,7 +191,7 @@
       body.innerHTML = '<div class="section-title" style="padding-top:4px">General</div><div class="list">' +
         AR.row({ id: 'profile', icon: 'user', title: 'Profile', sub: 'Your personal details' }) + AR.row({ id: 'places', icon: 'heart', title: 'Favorites', sub: 'Home, Work and saved places' }) + AR.row({ id: 'language', icon: 'map', title: AR.t('language'), sub: AR.lang.get() === 'ny' ? 'Chichewa' : 'English' }) + ((AR.state.cfg && AR.state.cfg.allowLocationSimulation) ? '<button class="row" id="testloc"><span class="r-ic">' + AR.icon('locate', 20) + '</span><span class="grow"><div class="r-title">Test location (developer)</div><div class="r-sub">Pretend to be in Lilongwe</div></span><span class="toggle ' + (AR.map.testOn() ? 'on' : '') + '"></span></button>' : '') + AR.row({ id: 'shortcuts', icon: 'settings', title: 'App shortcuts', sub: 'Choose what shows on Home' }) +
         '<button class="row" id="lowdata"><span class="r-ic">' + AR.icon('map', 20) + '</span><span class="grow"><div class="r-title">Low-data mode</div><div class="r-sub">Lighter maps, no animations. Good for weak signal.</div></span><span class="toggle ' + (document.documentElement.hasAttribute('data-lowdata') ? 'on' : '') + '"></span></button></div>' +
-        '<div class="section-title">Others</div><div class="list">' + AR.row({ id: 'about', icon: 'info', title: 'About' }) + AR.row({ id: 'logout', icon: 'logout', title: 'Log out' }) + AR.row({ id: 'delete', icon: 'trash', title: 'Delete account', sub: 'Remove your account and personal details' }) + '</div>';
+        '<div class="section-title">Others</div><div class="list">' + AR.row({ id: 'about', icon: 'info', title: 'About' }) + AR.row({ id: 'logout', icon: 'logout', title: 'Log out' }) + AR.row({ id: 'mydata', icon: 'file', title: 'Download my data', sub: 'A copy of the information we hold about you' }) + AR.row({ id: 'delete', icon: 'trash', title: 'Delete account', sub: 'Remove your account and personal details' }) + '</div>';
       AR.$('#lowdata', body).addEventListener('click', function () {
         var on = !document.documentElement.hasAttribute('data-lowdata');
         if (on) document.documentElement.setAttribute('data-lowdata', ''); else document.documentElement.removeAttribute('data-lowdata');
@@ -202,7 +202,17 @@
       var tl = AR.$('#testloc', body); if (tl) tl.addEventListener('click', function () { AR.map.setTest(!AR.map.testOn()); AR.toast('Test location ' + (AR.map.testOn() ? 'on' : 'off') + '. Reloading...'); setTimeout(function () { location.reload(); }, 600); });
       AR.bindRows(body, {
         language: function () { AR.nav.go('language', {}); }, profile: function () { AR.nav.go('profile'); }, places: function () { AR.nav.go('places'); }, shortcuts: function () { AR.nav.go('shortcuts'); }, about: function () { AR.nav.go('about'); },
-        logout: function () { AR.session.signOut(); }, delete: function () { AR.deleteAccount(); }
+        logout: function () { AR.session.signOut(); }, delete: function () { AR.deleteAccount(); },
+        mydata: async function () {
+          try {
+            var res = await window.aarohanAuth.fetchWithAuth('/api/me/export', { method: 'GET' });
+            if (!res || !res.ok) throw new Error('Could not prepare your data. Try again in a moment.');
+            var blob = await res.blob(), a = document.createElement('a');
+            a.href = URL.createObjectURL(blob); a.download = 'aarohan-my-data.json';
+            document.body.appendChild(a); a.click(); a.remove();
+            AR.toast('Your data was downloaded.');
+          } catch (e) { AR.toast(e.message || 'Could not prepare your data.'); }
+        }
       });
     }
   });

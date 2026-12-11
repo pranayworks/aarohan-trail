@@ -17,6 +17,12 @@ router.get('/admin/overview', requireRole('ADMIN', 'SUPPORT', 'FINANCE'), async 
   try { res.json({ success: true, ...(await require('../services/adminOverview').overview()) }); } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// GET /api/admin/analytics?days=7: matching quality and unanswered demand
+router.get('/admin/analytics', requireRole('ADMIN', 'SUPPORT', 'FINANCE'), async (req, res) => {
+  try { const days = Math.min(90, Math.max(1, parseInt(req.query.days, 10) || 7)); res.json({ success: true, ...(await require('../services/adminAnalytics').analytics(days)) }); }
+  catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // GET /api/admin/users?role=RIDER|DRIVER&q=text&status=ACTIVE&page=1
 router.get('/admin/users', requireRole(...STAFF), async (req, res) => {
   try {

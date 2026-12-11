@@ -76,7 +76,7 @@ h1{font-size:20px;margin:0 0 4px}.dim{color:#666;font-size:14px}.big{font-size:2
 .kv{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid #f0eef6;font-size:14px}.kv:first-child{border-top:0}.kv b{text-align:right}
 a.btn{display:block;text-align:center;background:#1b1b1b;color:#fff;text-decoration:none;padding:12px;border-radius:12px;font-weight:700;margin-top:12px}
 </style></head><body><main><h1>Aarohan trip</h1><div class="dim" id="sub">Following a trip shared with you</div>
-<div class="card"><div class="big" id="st">Loading…</div><div class="dim" id="note"></div><div id="rows"></div><a class="btn" id="map" style="display:none" target="_blank" rel="noopener">Open captain's location in Maps</a></div>
+<div class="card"><div class="big" id="st">Loading…</div><div class="dim" id="note"></div><div id="rows"></div><a class="btn" id="map" style="display:none" target="_blank" rel="noopener">Open captain's location on the map</a></div>
 <div class="dim" style="margin-top:14px">This link shows the route and the captain's live position only. It stops working a few hours after the trip ends.</div></main>
 <script>
 var TOKEN=location.pathname.split('/').pop();
@@ -90,7 +90,7 @@ function load(){
     var d=x.d;document.getElementById('st').textContent=LABEL[d.status]||d.status;
     document.getElementById('note').textContent=d.position?('Location updated '+Math.max(0,Math.round((Date.now()-new Date(d.position.at))/1000))+' seconds ago'):'';
     var v=d.vehicle;document.getElementById('rows').innerHTML=row('Captain',d.captain)+(v?row('Vehicle',(v.model+(v.color?', '+v.color:'')).trim())+row('Plate',v.plate):'')+row('From',d.from)+row('To',d.to);
-    var m=document.getElementById('map');if(d.position){m.style.display='block';m.href='https://www.google.com/maps?q='+d.position.lat+','+d.position.lng}else m.style.display='none';
+    var m=document.getElementById('map');if(d.position){m.style.display='block';m.href='https://www.openstreetmap.org/?mlat='+d.position.lat+'&mlon='+d.position.lng+'#map=16/'+d.position.lat+'/'+d.position.lng}else m.style.display='none';
     clearTimeout(timer);if(d.live)timer=setTimeout(load,6000);
   }).catch(function(){clearTimeout(timer);timer=setTimeout(load,10000)});
 }

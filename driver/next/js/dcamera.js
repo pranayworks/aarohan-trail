@@ -86,14 +86,23 @@
       function cleanup() { alive = false; stopStream(stream); stream = null; }
       var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
+      // The driver agrees to the face check once; we remember it on this phone and record it on the server.
+      function consentGiven() { try { return localStorage.getItem('aarohan_face_consent') === '1'; } catch (_) { return false; } }
+      function rememberConsent() {
+        try { localStorage.setItem('aarohan_face_consent', '1'); } catch (_) {}
+        try { AR.api('/consent', { method: 'POST', body: { documentType: 'PRIVACY_POLICY', version: 'v0.1' } }).catch(function () {}); } catch (_) {}
+      }
       function intro(msg, stuck) {
         host.innerHTML = '<div class="center" style="padding:10px 0"><div class="waiting-art" style="animation:none">' + AR.icon('user', 54) + '</div><h2 style="font-size:24px">Let us check it is really you</h2>' +
           '<p class="dim mt12">We will open your camera and ask you to turn your head right, left, up and down. It takes about 20 seconds.</p>' +
           (msg ? '<div class="suggest mt16" style="border-color:var(--gold-500);text-align:left">' + AR.icon('warning', 20) + '<span>' + AR.esc(msg) + '</span></div>' : '') +
           '<ul class="small dim mt16" style="text-align:left;line-height:1.7;padding-left:18px"><li>Find good light on your face</li><li>Take off sunglasses and any hat</li><li>Hold the phone at eye level</li></ul>' +
-          '<button class="btn btn-gold mt24" id="open">' + (stuck ? 'Try again' : 'Open camera') + '</button>' +
+          '<label class="small dim mt16" style="display:flex;gap:10px;align-items:flex-start;text-align:left"><input type="checkbox" id="faceok" style="margin-top:3px"' + (consentGiven() ? ' checked' : '') + '/><span>I agree that Aarohan uses photos of my face only to check that I am the person on my ID. <a href="/legal/privacy" target="_blank" rel="noopener">Privacy Policy</a></span></label>' +
+          '<button class="btn btn-gold mt16" id="open"' + (consentGiven() ? '' : ' disabled') + '>' + (stuck ? 'Try again' : 'Open camera') + '</button>' +
           '<button class="btn ' + (stuck ? 'btn-line' : 'btn-ghost') + ' mt12" style="width:100%" id="alt">I cannot use my camera</button></div>';
-        AR.$('#open', host).addEventListener('click', begin);
+        var ok = AR.$('#faceok', host), openBtn = AR.$('#open', host);
+        ok.addEventListener('change', function () { openBtn.disabled = !ok.checked; });
+        openBtn.addEventListener('click', function () { rememberConsent(); begin(); });
         AR.$('#alt', host).addEventListener('click', alternative);
       }
 
