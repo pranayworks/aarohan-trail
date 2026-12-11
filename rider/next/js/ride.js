@@ -104,6 +104,39 @@
         return '<div class="suggest" style="margin-bottom:12px">' + AR.icon('info', 22) + '<span>' + msg + ' Prices follow your route.</span></div>';
       }
 
+      // ---- promo code: a discount Aarohan pays; the captain still earns the full amount
+      function promoOff(tier) { var k = tierKey(tier); return T.promo && T.promo.byTier && T.promo.byTier[k] ? T.promo.byTier[k] : 0; }
+      function promoHtml(tier) {
+        if (T.promo && T.promo.code) {
+          var off = promoOff(tier);
+          return '<div class="row card" style="margin-top:12px;border-radius:var(--r-md);min-height:56px"><span class="grow"><div class="r-title">Promo ' + AR.esc(T.promo.code) + '</div><div class="r-sub">' + (off ? 'You save ' + AR.fmt.money(off) + ' on this ride' : (T.promo.byTier && T.promo.byTier[tierKey(tier)] === 0 ? AR.esc(T.promo.error || 'This code does not apply to this ride') : 'Checking...')) + '</div></span><button class="btn btn-ghost btn-sm" id="promo-rm" style="width:auto">Remove</button></div>';
+        }
+        return '<button class="row card" id="promo-add" style="margin-top:12px;border-radius:var(--r-md);min-height:56px"><span class="grow"><div class="r-title">Have a promo code?</div><div class="r-sub">Enter it to get a discount</div></span><span class="r-end">' + AR.icon('chevronRight', 18) + '</span></button>';
+      }
+      async function fetchPromo(tier) {
+        if (!T.promo || !T.promo.code) return;
+        var k = tierKey(tier); T.promo.byTier = T.promo.byTier || {};
+        if (T.promo.byTier[k] !== undefined) return;
+        try { var r = await AR.api('/promo/preview', { method: 'POST', body: { code: T.promo.code, fare: tier.finalFare } }); T.promo.byTier[k] = r.discountMWK; T.promo.error = null; }
+        catch (e) { T.promo.byTier[k] = 0; T.promo.error = e.message; }
+        paint();
+      }
+      function askPromo(tier) {
+        AR.sheet.open({
+          html: '<h2>Promo code</h2><p class="dim">Type your code. The discount is taken off your fare and your captain still earns the full amount.</p><div class="field mt16"><input class="input" id="pc" maxlength="30" autocapitalize="characters" autocomplete="off" placeholder="e.g. WELCOME"/></div><div class="hint err hide" id="pe"></div><div class="stack gap12 mt16"><button class="btn btn-gold" id="pa">Apply code</button><button class="btn btn-ghost" style="width:100%" id="pn">Cancel</button></div>',
+          onOpen: function (c) {
+            AR.$('#pn', c.el).addEventListener('click', function () { c.close(); });
+            AR.$('#pa', c.el).addEventListener('click', async function () {
+              var btn = this, code = AR.$('#pc', c.el).value.trim().toUpperCase(), er = AR.$('#pe', c.el);
+              if (!code) return;
+              btn.classList.add('is-loading'); er.classList.add('hide');
+              try { var r = await AR.api('/promo/preview', { method: 'POST', body: { code: code, fare: tier.finalFare } }); T.promo = { code: r.code, byTier: {} }; T.promo.byTier[tierKey(tier)] = r.discountMWK; c.close(); paint(); AR.toast('Promo applied.'); }
+              catch (e) { btn.classList.remove('is-loading'); er.textContent = e.message; er.classList.remove('hide'); }
+            });
+          }
+        });
+      }
+
       function paint() {
         var q = T.quote;
         if (!q) { sheet.innerHTML = '<div class="sheet-handle"></div><div class="rs-scroll"><div class="skeleton" style="height:70px;margin-bottom:12px"></div><div class="skeleton sk-row"></div><div class="skeleton sk-row"></div><div class="skeleton sk-row"></div></div><div class="rs-foot"><div class="skeleton" style="height:52px"></div></div>'; return; }
@@ -113,11 +146,15 @@
           '<div class="meta-line"><b>' + AR.fmt.km(q.route.distanceKm) + '</b><i></i><b>' + Math.round(q.route.durationMins) + ' min</b>' + (q.stopCount ? '<i></i><span>' + q.stopCount + (q.stopCount > 1 ? ' stops' : ' stop') + ' · ' + AR.fmt.money(q.stopFeeMWK) + '</span>' : '') + '</div>' +
           (isParcel ? parcelAdvice() : '') + tiersHtml(q) +
           '<div class="field mt12"><label>Help your captain find you (optional)</label><input class="input" id="pnote" maxlength="160" placeholder="e.g. Blue gate, opposite the market" value="' + AR.esc(T.pickupNote || '') + '"/></div>' +
+          promoHtml(tier) +
           '<button class="row card" id="forother" style="margin-top:12px;border-radius:var(--r-md);min-height:56px"><span class="grow"><div class="r-title">Booking for someone else</div><div class="r-sub">Your captain will contact them at pickup</div></span><span class="toggle ' + (T.forOther ? 'on' : '') + '"></span></button>' +
           '<div class="stack gap8 ' + (T.forOther ? '' : 'hide') + '" id="otherbox" style="margin-top:8px"><input class="input" id="oname" placeholder="Their name" maxlength="40" value="' + AR.esc(T.otherName || '') + '"/><div class="input-wrap"><span class="prefix">+265</span><input class="input has-prefix" id="ophone" type="tel" inputmode="tel" placeholder="99 123 4567" value="' + AR.esc(T.otherPhone || '') + '"/></div></div>' +
           '<button class="row card" id="callme" style="margin:12px 0;border-radius:var(--r-md);min-height:56px"><span class="grow"><div class="r-title">Call me when you are close</div><div class="r-sub">Your captain will phone you at pickup</div></span><span class="toggle ' + (T.callOnArrival ? 'on' : '') + '"></span></button></div>' +
           '<div class="rs-foot"><div class="pay-row compact">' + AR.icon('wallet', 22, 'gold') + '<span class="grow"><b>Cash</b><div class="small dim">' + (isParcel ? (T.parcel.payer === 'RECEIVER_AT_DELIVERY' ? 'The receiver pays on delivery' : 'You pay your captain at pickup') : 'Pay your captain at the end of the trip') + '</div></span></div>' +
-          '<button class="btn btn-gold" id="book">' + (isParcel ? 'Confirm and book' : 'Book ' + (TIERS[T.tierId] ? TIERS[T.tierId].label : '')) + ' · ' + AR.fmt.money(tier.finalFare) + '</button></div>';
+          '<button class="btn btn-gold" id="book">' + (isParcel ? 'Confirm and book' : 'Book ' + (TIERS[T.tierId] ? TIERS[T.tierId].label : '')) + ' · ' + AR.fmt.money(tier.finalFare - promoOff(tier)) + '</button></div>';
+        var pAdd = AR.$('#promo-add', sheet); if (pAdd) pAdd.addEventListener('click', function () { askPromo(tier); });
+        var pRm = AR.$('#promo-rm', sheet); if (pRm) pRm.addEventListener('click', function () { T.promo = null; paint(); });
+        fetchPromo(tier);
         AR.$$('[data-t]', sheet).forEach(function (b) { b.addEventListener('click', function () { T.tierId = b.dataset.t; if (!isParcel) { try { localStorage.setItem('aarohan_tier', T.tierId); } catch (_) {} } AR.haptic(10); paint(); }); });
         AR.$$('[data-rm]', sheet).forEach(function (b) { b.addEventListener('click', function () { T.stops.splice(+b.dataset.rm, 1); load(); }); });
         var add = AR.$('[data-addstop]', sheet);
@@ -154,7 +191,7 @@
         R.cur = null; R.selfCancel = false;
         AR.store().requestTrip({
           pickup: T.pickup.name, destination: T.dest.name, tier: TIERS[k].label, tierId: k, fare: tier.finalFare, paymentMethod: 'CASH',
-          distanceKm: q.route.distanceKm, durationMins: Math.round(q.route.durationMins), quoteId: q.quoteId, routeGeometry: null,
+          distanceKm: q.route.distanceKm, durationMins: Math.round(q.route.durationMins), quoteId: q.quoteId, promoCode: (T.promo && promoOff(tier) > 0) ? T.promo.code : undefined, routeGeometry: null,
           pickupCoords: { lat: T.pickup.lat, lng: T.pickup.lng }, dropoffCoords: { lat: T.dest.lat, lng: T.dest.lng },
           stops: (T.stops || []).map(stopPoint), pickupNote: note || undefined, callOnArrival: !!T.callOnArrival, serviceType: isParcel ? 'PARCEL' : 'RIDE', parcel: isParcel ? T.parcel : undefined
         }, function (res) {

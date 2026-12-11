@@ -445,6 +445,8 @@ model Trip {
   stopFeeMWK         Int           @default(0)         // Per-stop fee total
   driverShareMWK     Int           // 70% share of commissionable fare
   commissionMWK      Int           // 30% AArohan platform commission
+  discountMWK        Int           @default(0)   // promo discount paid by Aarohan out of its commission (rider pays fare minus this)
+  promoCode          String?
   driverTipMWK       Int           @default(0) // 100% to driver (0% commission)
   cancellationFeeMWK Int           @default(0)
 
@@ -1069,4 +1071,43 @@ model MessageLog {
 
   @@index([channel, createdAt])
   @@index([userId, createdAt])
+}
+
+
+// ============================================================================
+// PROMO CODES: a discount the rider types in. Aarohan pays it out of its own commission, never the driver.
+// ============================================================================
+enum PromoKind {
+  PERCENT
+  FIXED
+}
+
+model PromoCode {
+  id             String    @id @default(uuid())
+  code           String    @unique            // stored in capitals
+  description    String?
+  kind           PromoKind
+  value          Int                          // PERCENT: 1 to 30. FIXED: kwacha
+  maxDiscountMWK Int?                         // ceiling for one ride
+  maxUses        Int?                         // total uses across everyone (null = unlimited)
+  usedCount      Int       @default(0)
+  perUserLimit   Int       @default(1)
+  firstRideOnly  Boolean   @default(false)
+  expiresAt      DateTime?
+  active         Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+
+  redemptions    PromoRedemption[]
+}
+
+model PromoRedemption {
+  id          String    @id @default(uuid())
+  promoId     String
+  promo       PromoCode @relation(fields: [promoId], references: [id], onDelete: Cascade)
+  userId      String
+  tripId      String    @unique
+  discountMWK Int
+  createdAt   DateTime  @default(now())
+
+  @@index([userId, promoId])
 }

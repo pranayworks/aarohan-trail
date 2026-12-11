@@ -14,7 +14,7 @@ function buildReceipt(trip, driver) {
     ['From', trip.pickupAddress], ['To', trip.dropoffAddress],
     ['Distance', trip.distanceKm != null ? Number(trip.distanceKm).toFixed(1) + ' km' : ''],
     ['Captain', captain], ['Vehicle', veh],
-    ['Fare', money(trip.fareMWK)], ['Tip', trip.driverTipMWK ? money(trip.driverTipMWK) : ''],
+    ['Promo', trip.discountMWK ? (trip.promoCode || 'code') + ': -' + money(trip.discountMWK) : ''], ['Fare', money(trip.fareMWK)], ['Tip', trip.driverTipMWK ? money(trip.driverTipMWK) : ''],
     ['Total', money(total)], ['Paid by', String(trip.paymentMethod || 'CASH').toLowerCase()]
   ].filter((r) => r[1]);
   const text = 'Aarohan receipt\n\n' + rows.map((r) => r[0] + ': ' + r[1]).join('\n') + '\n\nThank you for riding with Aarohan.';

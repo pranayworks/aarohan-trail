@@ -364,6 +364,7 @@ class DispatchService {
         }
       });
 
+      require('./promo').releaseForTrip(prisma, tripId); // the promo use goes back to the rider
       let debug = null;
       try { debug = await this.diagnoseNoDrivers(trip); if (debug) console.log('[Dispatch] No match for trip ' + tripId + ' -> ' + debug.join(' | ')); } catch (_) { /* diagnostics are optional */ }
       if (this.io) {
@@ -802,6 +803,7 @@ class DispatchService {
       return t;
     });
 
+    if (!trip.driverId) require('./promo').releaseForTrip(prisma, tripId); // cancelled before any captain accepted: give the promo use back
     return updated;
   }
 

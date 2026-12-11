@@ -212,7 +212,8 @@ class DbLedgerService {
       }
 
       const fareMWK = trip.fareMWK;
-      const commissionMWK = Math.round(fareMWK * 0.30);
+      // A promo ride: Aarohan pays the discount from its commission, so use the commission stored on the trip.
+      const commissionMWK = (trip.discountMWK > 0 && Number.isFinite(trip.commissionMWK)) ? trip.commissionMWK : Math.round(fareMWK * 0.30);
       const driverShareMWK = fareMWK - commissionMWK;
       const tipMWK = Math.max(0, parseInt(driverTipMWK, 10) || trip.driverTipMWK || 0);
       const totalDriverEarnings = driverShareMWK + tipMWK;

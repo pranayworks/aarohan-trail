@@ -511,6 +511,7 @@
         paymentMethod,
         distanceKm,
         quoteId,
+        promoCode,
         tierId,
         routeGeometry,
         durationMins,
@@ -542,6 +543,7 @@
 
       const requestPayload = {
         quoteId: quoteId || undefined,
+        promoCode: promoCode || undefined,
         tierId: (tierId || 'moto').toLowerCase(),
         fare: fare ? Math.round(fare) : undefined,
         paymentMethod: paymentMethod || 'CASH',

@@ -33,6 +33,7 @@ const devRouter = require('./routes/dev');
 const ticketsRouter = require('./routes/tickets');
 const legalRouter = require('./routes/legal');
 const trackingRouter = require('./routes/tracking');
+const promoRouter = require('./routes/promo');
 const sosRouter = require('./routes/sos');
 const meRouter = require('./routes/me');
 const adminUsersRouter = require('./routes/adminUsers');
@@ -148,6 +149,7 @@ async function expireStaleTrips() {
           }
         });
       }, { maxWait: 10000, timeout: 30000 });
+      require('./services/promo').releaseForTrip(prisma, trip.id); // give the promo use back
       io.to(`trip:${trip.id}`).to(`user:${trip.riderId}`).emit('trip:expired', { tripId: trip.id, status: 'NO_DRIVERS' });
     }
     return staleTrips;
@@ -460,6 +462,7 @@ app.use('/api', paymentsRouter);
 app.use('/api', sosRouter);
 app.use('/api', meRouter);
 app.use('/api', adminUsersRouter);
+app.use('/api', promoRouter);
 app.use('/api', driverApplicationRouter);
 app.use('/api', adsRouter);
 app.use('/api', adminDataRouter);

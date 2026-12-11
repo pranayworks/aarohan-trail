@@ -31,6 +31,7 @@ const parcelInputSchema = z.object({
 
 const socketTripRequestSchema = z.object({
   quoteId: z.string().optional(),
+  promoCode: z.string().max(30).optional(),
   fare: z.number().optional(),
   baseFare: z.number().optional(),
   tierId: z.string().optional(),
@@ -207,8 +208,17 @@ function registerTripHandlers(io, socket) {
       const stopCount = effectiveStops.length;
       const stopFeeMWK = (consumed && consumed.stopFeeMWK !== undefined) ? consumed.stopFeeMWK : (stopCount * 500);
 
-      const commission = Math.round(fare * 0.30);
-      const driverShare = fare - commission;
+      // Promo code: Aarohan pays the discount out of its own commission. The driver's share does not change.
+      let promoResult = null;
+      const fullCommission = Math.round(fare * 0.30);
+      const driverShare = fare - fullCommission;
+      if (reqData.promoCode) {
+        promoResult = await require('../services/promo').evaluate(prisma, reqData.promoCode, socket.userId, fare);
+        if (!promoResult.ok) throw new Error(promoResult.message);
+      }
+      const discountMWK = promoResult ? promoResult.discountMWK : 0;
+      const commission = fullCommission - discountMWK;
+      const chargedFare = fare - discountMWK;
       const pin = crypto.randomInt(1000, 10000).toString(); // cryptographically secure
 
       // For parcels: generate 4-digit recipient delivery code
@@ -255,7 +265,9 @@ function registerTripHandlers(io, socket) {
             dropoffLng,
             distanceKm,
             durationMins,
-            fareMWK: fare,
+            fareMWK: chargedFare,
+            discountMWK,
+            promoCode: promoResult ? promoResult.promo.code : null,
             baseFareMWK: baseFare,
             bookingFeeMWK: 150,
             driverShareMWK: driverShare,
@@ -268,6 +280,8 @@ function registerTripHandlers(io, socket) {
             rider: { select: { id: true, name: true, phone: true } }
           }
         });
+
+        if (promoResult) await require('../services/promo').redeem(tx, promoResult.promo, socket.userId, created.id, discountMWK);
 
         // Insert intermediate stops if present
         if (effectiveStops.length > 0) {
