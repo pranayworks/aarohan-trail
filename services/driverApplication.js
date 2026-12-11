@@ -6,6 +6,7 @@ const prisma = require('../lib/prisma');
 const crypto2 = require('./fieldCrypto');
 const authService = require('./auth');
 const emailAuth = require('./emailAuth');
+const docChecks = require('./docChecks');
 
 // In this exact order (the app unlocks them one after another). The two photos are taken live with the camera.
 const REQUIRED_DOCS = ['NATIONAL_ID', 'DRIVING_LICENSE', 'VEHICLE_REGISTRATION', 'NUMBER_PLATE_PHOTO', 'VEHICLE_PHOTO', 'CERTIFICATE_OF_FITNESS', 'INSURANCE_CERTIFICATE'];
@@ -142,7 +143,7 @@ async function submit(userId, declaration, ip) {
   if (missing.length) throw new ApplyError('Your application is not complete yet.', 400, { missing });
   const now = new Date();
   await prisma.$transaction([
-    prisma.driverKyc.update({ where: { driverId: d.id }, data: { declarationAcceptedAt: now, submittedAt: now, checklist: null, checklistBy: null, checklistAt: null } }),
+    prisma.driverKyc.update({ where: { driverId: d.id }, data: { declarationAcceptedAt: now, submittedAt: now, checklist: null, checklistBy: null, checklistAt: null, verification: null } }),
     prisma.driver.update({ where: { id: d.id }, data: { approvalStatus: 'PENDING', rejectionReason: null } }),
     prisma.auditLog.create({ data: { userId, action: 'DRIVER_REGISTERED', entityType: 'DRIVER', entityId: d.id, details: { event: 'APPLICATION_SUBMITTED' }, ipAddress: ip } })
   ]);
@@ -160,7 +161,8 @@ async function adminKyc(driverId, { full = false } = {}) {
     driverId: d.id, approvalStatus: d.approvalStatus, selfiePath: d.user.avatarUrl || null, liveness: d.liveness && d.liveness[0] ? { status: d.liveness[0].status, steps: d.liveness[0].steps, framePaths: d.liveness[0].framePaths, metrics: d.liveness[0].metrics, guided: !!(Array.isArray(d.liveness[0].metrics) && d.liveness[0].metrics.some((m) => m && m.guided)), alternativeReason: d.liveness[0].status === 'ALTERNATIVE_REQUESTED' && d.liveness[0].metrics ? d.liveness[0].metrics.reason || null : null, submittedAt: d.liveness[0].submittedAt } : null, user: { name: d.user.name, phone: d.user.phone, email: d.user.email, gender: d.user.gender, dateOfBirth: isoDay(d.user.dateOfBirth) },
     vehicle: d.vehicle, documents: d.documents.map((x) => ({ type: x.type, status: x.status, rejectionReason: x.rejectionReason })),
     kyc: k ? { ...maskedKyc(k), nationalId: full ? crypto2.decrypt(k.nationalIdEnc) : '********' + k.nationalIdLast4, licenseNumber: full ? crypto2.decrypt(k.licenseNumberEnc) : '********' + k.licenseLast4, numbersMasked: !full, declarationAcceptedAt: k.declarationAcceptedAt, checklist: k.checklist || {}, checklistBy: k.checklistBy, checklistAt: k.checklistAt } : null,
-    checklistItems: CHECKLIST.map(([key, label]) => ({ key, label }))
+    checklistItems: CHECKLIST.map(([key, label]) => ({ key, label })),
+    authenticity: await docChecks.authenticity(prisma, d.id, { user: d.user, kyc: k, vehicle: d.vehicle })
   };
 }
 
@@ -184,6 +186,31 @@ async function approvalGate(driverId, approverId = null) {
   if (process.env.REQUIRE_TWO_PERSON_APPROVAL === 'true' && approverId && d.kyc && d.kyc.checklistBy && d.kyc.checklistBy === approverId) missing.push('A second admin must approve (you completed the checklist)');
   return missing.length ? { ok: false, reason: 'This driver cannot be approved yet.', missing } : { ok: true };
 }
+
+// How was each document checked? (original seen in person, or confirmed with the issuer). Required before approval.
+async function saveVerification(driverId, adminId, item, input) {
+  const clean = docChecks.cleanVerification(item, input);
+  const d = await prisma.driver.findUnique({ where: { id: driverId } });
+  const k = await prisma.driverKyc.findUnique({ where: { driverId } });
+  if (!d || !k || !k.submittedAt) throw new ApplyError('This driver has not submitted an application.', 409);
+  if (d.approvalStatus === 'APPROVED') throw new ApplyError('This driver is already approved.', 409);
+  const all = { ...((k.verification && typeof k.verification === 'object') ? k.verification : {}), [item]: { ...clean, by: adminId, at: new Date().toISOString() } };
+  await prisma.driverKyc.update({ where: { driverId }, data: { verification: all } });
+  return all;
+}
+
+// Second approval gate: every document verified by a person, and no automatic "bad" finding.
+// Switch off only with REQUIRE_SOURCE_VERIFICATION=false (not for production).
+const requireVerification = () => process.env.REQUIRE_SOURCE_VERIFICATION !== 'false';
+async function verificationGate(driverId) {
+  if (!requireVerification()) return { ok: true };
+  const d = await prisma.driver.findUnique({ where: { id: driverId }, include: { user: true, vehicle: true, kyc: true } });
+  if (!d) return { ok: false, reason: 'Driver not found', missing: [] };
+  const a = await docChecks.authenticity(prisma, driverId, { user: d.user, kyc: d.kyc, vehicle: d.vehicle });
+  const missing = docChecks.gateProblems(d.kyc, a.checks);
+  return missing.length ? { ok: false, reason: 'This driver\'s documents have not all been verified yet.', missing } : { ok: true };
+}
+
 // Strict EVERYWHERE by default: nobody is approved without a complete application and a fully ticked checklist.
 // Only the explicit value STRICT_DRIVER_APPROVAL=false turns it off (never do that in production).
 const strictApproval = () => process.env.STRICT_DRIVER_APPROVAL !== 'false';
@@ -285,4 +312,4 @@ async function betterSpot(lat, lng) {
   return null;
 }
 
-module.exports = { betterSpot, pickBetterSpot, expiredDocuments, commissionSummary, performance, hotspots, maxDebt, REQUIRED_DOCS, CHECKLIST, kycSchema, ApplyError, getApplication, saveKyc, submit, adminKyc, saveChecklist, approvalGate, strictApproval, incentives, missingFor, startOfBlantyreDay };
+module.exports = { betterSpot, pickBetterSpot, expiredDocuments, commissionSummary, performance, hotspots, maxDebt, REQUIRED_DOCS, CHECKLIST, kycSchema, ApplyError, getApplication, saveKyc, submit, adminKyc, saveChecklist, approvalGate, saveVerification, verificationGate, strictApproval, incentives, missingFor, startOfBlantyreDay };

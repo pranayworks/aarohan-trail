@@ -335,6 +335,8 @@ router.post('/admin/drivers/:driverId/approve', requireRole('ADMIN'), async (req
     if (driverApplication.strictApproval()) {
       const gate = await driverApplication.approvalGate(driverId, req.user.id);
       if (!gate.ok) return res.status(409).json({ error: gate.reason, missing: gate.missing });
+      const vgate = await driverApplication.verificationGate(driverId);
+      if (!vgate.ok) return res.status(409).json({ error: vgate.reason, missing: vgate.missing });
     }
 
     const updated = await prisma.$transaction(async (tx) => {

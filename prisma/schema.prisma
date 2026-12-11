@@ -994,6 +994,7 @@ model DriverKyc {
   checklist             Json?     // the reviewer's ticked items
   checklistBy           String?
   checklistAt           DateTime?
+  verification          Json?     // how each document was verified: {TYPE: {method, note, by, at}}
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 }

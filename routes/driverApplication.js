@@ -131,6 +131,14 @@ router.post('/admin/drivers/:driverId/checklist', requireRole('ADMIN', 'SUPPORT'
   } catch (e) { fail(res, e); }
 });
 
+router.post('/admin/drivers/:driverId/verification', requireRole('ADMIN', 'SUPPORT'), validateBody(z.object({ item: z.string().min(1).max(40), method: z.string().min(1).max(40), note: z.string().max(300).optional() })), async (req, res) => {
+  try {
+    const verification = await app.saveVerification(req.params.driverId, req.user.id, req.body.item, { method: req.body.method, note: req.body.note });
+    await prisma.auditLog.create({ data: { userId: req.user.id, action: 'ADMIN_DOCUMENTS_VIEWED', entityType: 'DRIVER', entityId: req.params.driverId, details: { part: 'verification recorded', item: req.body.item, method: req.body.method }, ipAddress: req.ip } }).catch(() => {});
+    res.json({ success: true, verification });
+  } catch (e) { if (e && e.name === 'Error' && e.status) return res.status(e.status).json({ error: e.message }); fail(res, e); }
+});
+
 // Admin flags specific documents (or the live face check) as unclear/bad, with a reason for each.
 // The driver then sees exactly which items to retake and why, and only has to redo those.
 router.post('/admin/drivers/:driverId/request-retake', requireRole('ADMIN', 'SUPPORT'), validateBody(z.object({

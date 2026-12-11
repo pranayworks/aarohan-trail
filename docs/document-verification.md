@@ -1,0 +1,50 @@
+# How to check that a driver's documents are genuine
+
+**Be honest about what software can do.** A photo of a good fake looks the same as a photo of an original.
+The app therefore does two things: it catches paperwork that does not add up, and it forces a person to
+confirm each document in a way that cannot be faked from a phone. Approval is blocked until both are done.
+
+## What the app already does by itself
+- Documents can only be taken with the live camera. No gallery uploads, PDFs or screenshots.
+- The same photo cannot be used twice, for another document or by another driver.
+- One National ID, one licence number and one plate per account.
+- Live face check (turn right, left, up, down) compared by a person with the ID photo.
+- Licence, registration, insurance and fitness dates must still be valid when the driver applies.
+
+## Added now (admin panel, driver review, "Are the documents genuine?")
+Automatic checks, shown in green / amber / red:
+- Account name and the legal name on the ID look alike. Age is 18 or over. Nothing is expired or about to expire.
+- The plate, ID, licence or name plus date of birth is not already on another driver (red, blocks approval).
+- The insurance policy number, payout number or next-of-kin phone is not shared with another driver (amber: check who owns it).
+
+Then the reviewer records **how** each of the five documents was verified. All five are required before the
+Approve button works:
+
+| Method | When to use it |
+|---|---|
+| Original document seen in person | The driver came to an Aarohan office or meeting point with the originals. Best method. |
+| Confirmed with the issuer | You phoned or visited the issuer and they confirmed the number and name. Write who you spoke to and any reference. |
+| Checked in an official system | A government or insurer system you were given access to. |
+
+## What to do for each document
+1. **National ID**: look at the original, compare the face with the person in front of you and with the live face check.
+2. **Driving licence**: original seen, or ask DRTSS (Chilambula Road, Lilongwe, +265 1 756 138) to confirm the number and class.
+3. **Vehicle registration book**: original seen. The plate, make and colour must match the vehicle. Look at the vehicle itself.
+4. **Insurance certificate**: phone the insurer's office with the policy number and ask them to confirm the name, plate and dates. Note the person and reference.
+5. **Certificate of fitness**: original seen with the sticker or number, or confirmed with the testing station that issued it.
+
+## Practical rule for the pilot
+Ask every new captain to bring the originals to one meeting point in Lilongwe before the first trip. With a small number of
+captains this takes minutes each and is the only check that really catches forged paper. For a large number later, ask DRTSS and
+one or two insurers for a formal arrangement to confirm documents quickly.
+
+## Re-checking
+When any document expires or is replaced, the driver goes back through review. A new submission clears the earlier
+verification records so changed documents are checked again.
+
+## Switching it off (testing only)
+`REQUIRE_SOURCE_VERIFICATION=false` removes the second gate. Never do this in production.
+
+## Not claimed
+I did not find a public online service that checks Malawi licences, fitness certificates or insurance certificates, so none is used. If
+DRTSS or an insurer offers one, it can be added as another "Checked in an official system" source.
