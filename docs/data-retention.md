@@ -21,7 +21,7 @@ DATA_RETENTION_MONTHS=12
 
 - **Default Value:** 12 months (365 days).
 - **Enforcement Scope:** Read and referenced across platform auditing and reporting modules.
-- **Automated Deletion Status:** **NO AUTOMATED DELETION CODE YET**. Hard-deletion routines and automated pruning crons will be scheduled only following final legal and regulatory sign-off.
+- **Automated Deletion Status:** `services/dataRetention.js` deletes GPS trails and resolved/closed support tickets older than the window. It is OFF by default. Set `RETENTION_PURGE_ENABLED=true` on Railway to run it daily. It only counts and logs until `RETENTION_PURGE_DRY_RUN=false`. Trips, ledgers, driver documents and audit logs are not touched by it.
 
 ---
 
@@ -51,3 +51,7 @@ When a user requests account termination under their privacy rights:
 - **Phase 1 (Current):** Parameterized configuration via `DATA_RETENTION_MONTHS=12` and standardized legal draft disclosures.
 - **Phase 2 (Post-Legal Review):** Automated partitioned tables with archived storage and scheduled vacuum/purge routines for records older than the active retention window.
 
+
+## 6. Data subject requests
+- Download: `GET /api/me/export` (rider and driver apps: Account, Download my data).
+- Riders delete the account in the app (`POST /api/me/delete`). Drivers send a request (`POST /api/me/delete-request`), which creates a support ticket with category ACCOUNT_DELETION for the admin to process.

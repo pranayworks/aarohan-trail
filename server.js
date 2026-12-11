@@ -157,6 +157,7 @@ async function expireStaleTrips() {
 }
 
 const staleTripInterval = setInterval(expireStaleTrips, 30000);
+require('./services/dataRetention').startRetentionSchedule();
 
 // In-memory operational desk cache (starts empty: real surge zones and tickets come from the admin and the database)
 const operationalState = {

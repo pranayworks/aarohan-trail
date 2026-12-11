@@ -387,6 +387,54 @@ router.post('/me/delete', requireAuth, validateBody(z.object({ confirm: z.litera
   }
 });
 
+// ---------------------------------------------------------------------------
+// GET /api/me/export: the person's own data as a JSON download (right of access under the Data Protection Act).
+// Works for riders and drivers. Never includes other people's details, PINs or password hashes.
+// ---------------------------------------------------------------------------
+router.get('/me/export', requireAuth, async (req, res) => {
+  try {
+    const id = req.user.id;
+    const user = await prisma.user.findUnique({
+      where: { id },
+      select: { id: true, name: true, email: true, phone: true, gender: true, dateOfBirth: true, role: true, status: true, createdAt: true, emergencyContactName: true, emergencyContactPhone: true }
+    });
+    if (!user) return res.status(404).json({ error: 'Account not found.' });
+    const driver = await prisma.driver.findUnique({ where: { userId: id }, select: { id: true, approvalStatus: true, rating: true, tripsCompleted: true, commissionDebtMWK: true } });
+    const tripSelect = { id: true, status: true, serviceType: true, tier: true, pickupAddress: true, dropoffAddress: true, distanceKm: true, durationMins: true, fareMWK: true, createdAt: true };
+    const [trips, driverTrips, tickets, consents, contacts, places, documents] = await Promise.all([
+      prisma.trip.findMany({ where: { riderId: id }, select: tripSelect, orderBy: { createdAt: 'desc' }, take: 1000 }),
+      driver ? prisma.trip.findMany({ where: { driverId: driver.id }, select: tripSelect, orderBy: { createdAt: 'desc' }, take: 1000 }) : [],
+      prisma.supportTicket.findMany({ where: { userId: id }, select: { id: true, category: true, subject: true, description: true, status: true, createdAt: true, messages: { select: { authorRole: true, body: true, createdAt: true }, orderBy: { createdAt: 'asc' } } }, orderBy: { createdAt: 'desc' }, take: 200 }),
+      prisma.consentRecord.findMany({ where: { userId: id }, select: { documentType: true, version: true, acceptedAt: true } }),
+      prisma.emergencyContact.findMany({ where: { userId: id } }),
+      prisma.savedPlace.findMany({ where: { userId: id } }),
+      driver ? prisma.driverDocument.findMany({ where: { driverId: driver.id }, select: { type: true, status: true, createdAt: true } }) : []
+    ]);
+    res.setHeader('Content-Disposition', 'attachment; filename="aarohan-my-data.json"');
+    res.json({ exportedAt: new Date().toISOString(), account: user, driverProfile: driver, tripsAsRider: trips, tripsAsDriver: driverTrips, supportTickets: tickets, consents, emergencyContacts: contacts, savedPlaces: places, driverDocuments: documents });
+  } catch (err) {
+    res.status(500).json({ error: 'Could not prepare your data. Try again in a moment.' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/me/delete-request: drivers (and staff) ask for deletion. Support handles it, because a driver may
+// owe commission and records must be kept. Creates one support ticket the admin can see.
+// ---------------------------------------------------------------------------
+router.post('/me/delete-request', requireAuth, validateBody(z.object({ confirm: z.literal('DELETE') })), async (req, res) => {
+  try {
+    const id = req.user.id;
+    const open = await prisma.supportTicket.findFirst({ where: { userId: id, category: 'ACCOUNT_DELETION', status: { in: ['OPEN', 'IN_PROGRESS'] } }, select: { id: true } });
+    if (open) return res.json({ success: true, alreadyRequested: true, ticketId: open.id });
+    const ticket = await prisma.supportTicket.create({
+      data: { userId: id, category: 'ACCOUNT_DELETION', subject: 'Account deletion request', description: 'The account owner asked for the account and personal data to be deleted. Check any unpaid commission and active trips first. Records the law requires stay, without personal details.', priority: 'MEDIUM' }
+    });
+    res.json({ success: true, ticketId: ticket.id });
+  } catch (err) {
+    res.status(500).json({ error: 'Could not send your request. Try again in a moment.' });
+  }
+});
+
 // Register this phone for push notifications (riders: captain accepted / arrived; drivers: ride offers, approval).
 const deviceTokenSchema = z.object({ token: z.string().min(10).max(4096), platform: z.enum(['ANDROID', 'IOS', 'WEB']).optional().default('ANDROID') });
 router.post('/me/device-token', requireAuth, validateBody(deviceTokenSchema), async (req, res) => {

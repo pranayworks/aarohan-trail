@@ -50,10 +50,28 @@
   AR.register('d-settings', {
     mount: function (el) {
       var b = AR.page(el, 'Settings');
-      b.innerHTML = '<div class="list">'+ ((AR.state.cfg && AR.state.cfg.allowLocationSimulation) ? '<button class="row" id="testloc"><span class="r-ic">' + AR.icon('locate', 20) + '</span><span class="grow"><div class="r-title">Test location (developer)</div><div class="r-sub">Pretend to be in Lilongwe</div></span><span class="toggle ' + (AR.map.testOn() ? 'on' : '') + '"></span></button>' : '') + '<button class="row" id="lowdata"><span class="r-ic">' + AR.icon('map', 20) + '</span><span class="grow"><div class="r-title">Low-data mode</div><div class="r-sub">Lighter maps, no animations. Good for weak signal.</div></span><span class="toggle ' + (document.documentElement.hasAttribute('data-lowdata') ? 'on' : '') + '"></span></button>' + AR.row({ id: 'language', icon: 'map', title: AR.t('language') }) + AR.row({ id: 'about', icon: 'info', title: 'About' }) + AR.row({ id: 'logout', icon: 'logout', title: 'Log out' }) + '</div>';
+      b.innerHTML = '<div class="list">'+ ((AR.state.cfg && AR.state.cfg.allowLocationSimulation) ? '<button class="row" id="testloc"><span class="r-ic">' + AR.icon('locate', 20) + '</span><span class="grow"><div class="r-title">Test location (developer)</div><div class="r-sub">Pretend to be in Lilongwe</div></span><span class="toggle ' + (AR.map.testOn() ? 'on' : '') + '"></span></button>' : '') + '<button class="row" id="lowdata"><span class="r-ic">' + AR.icon('map', 20) + '</span><span class="grow"><div class="r-title">Low-data mode</div><div class="r-sub">Lighter maps, no animations. Good for weak signal.</div></span><span class="toggle ' + (document.documentElement.hasAttribute('data-lowdata') ? 'on' : '') + '"></span></button>' + AR.row({ id: 'language', icon: 'map', title: AR.t('language') }) + AR.row({ id: 'about', icon: 'info', title: 'About' }) + AR.row({ id: 'mydata', icon: 'file', title: 'Download my data', sub: 'A copy of the information we hold about you' }) + AR.row({ id: 'deleteacc', icon: 'trash', title: 'Delete my account', sub: 'Ask Aarohan to remove your account' }) + AR.row({ id: 'logout', icon: 'logout', title: 'Log out' }) + '</div>';
       AR.$('#lowdata', b).addEventListener('click', function () { var on = !document.documentElement.hasAttribute('data-lowdata'); if (on) document.documentElement.setAttribute('data-lowdata', ''); else document.documentElement.removeAttribute('data-lowdata'); try { localStorage.setItem('aarohan_lowdata', on ? '1' : '0'); } catch (_) {} AR.$('.toggle', this).classList.toggle('on', on); AR.toast(on ? 'Low-data mode is on.' : 'Low-data mode is off.'); });
       var tl = AR.$('#testloc', b); if (tl) tl.addEventListener('click', function () { AR.map.setTest(!AR.map.testOn()); AR.toast('Test location ' + (AR.map.testOn() ? 'on' : 'off') + '. Reloading...'); setTimeout(function () { location.reload(); }, 600); });
-      AR.bindRows(b, { language: function () { AR.nav.go('language', {}); }, about: function () { AR.nav.go('about'); }, logout: function () { AR.session.signOut(); } });
+      AR.bindRows(b, { language: function () { AR.nav.go('language', {}); }, about: function () { AR.nav.go('about'); },
+        mydata: async function () {
+          try {
+            var res = await window.aarohanAuth.fetchWithAuth('/api/me/export', { method: 'GET' });
+            if (!res || !res.ok) throw new Error('Could not prepare your data. Try again in a moment.');
+            var blob = await res.blob(), a = document.createElement('a');
+            a.href = URL.createObjectURL(blob); a.download = 'aarohan-my-data.json';
+            document.body.appendChild(a); a.click(); a.remove();
+            AR.toast('Your data was downloaded.');
+          } catch (e) { AR.toast(e.message || 'Could not prepare your data.', 'err'); }
+        },
+        deleteacc: function () {
+          AR.confirm({ title: 'Delete your account?', body: 'We will check your account for unpaid commission and then remove your personal details. Records the law requires, such as trips and payments, are kept without your details. Our team will contact you.', yes: 'Send request', no: 'Keep my account', danger: true }).then(async function (yes) {
+            if (!yes) return;
+            try { await AR.api('/me/delete-request', { method: 'POST', body: { confirm: 'DELETE' } }); AR.toast('Request sent. Our team will contact you.'); }
+            catch (e) { AR.toast(e.message, 'err'); }
+          });
+        },
+        logout: function () { AR.session.signOut(); } });
     }
   });
 })();
