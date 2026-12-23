@@ -1,0 +1,52 @@
+# Render Blueprint for Aarohan. Free plan: the service sleeps after about 15 idle minutes and takes about a minute to wake.
+# Change `plan: free` to `plan: starter` for an always-on server. Secrets are NOT stored here: Render asks for them
+# when the Blueprint is created (every key marked `sync: false`). Copy the values from your .env or old Railway variables.
+services:
+  - type: web
+    name: aarohan
+    runtime: docker
+    plan: free
+    region: frankfurt            # closest Render region to Supabase (Paris) and to Malawi
+    branch: main
+    dockerfilePath: ./Dockerfile
+    # Render's free plan has no pre-deploy step, so the database migrations run when the server starts.
+    dockerCommand: sh -c "node node_modules/prisma/build/index.js migrate deploy && node server.js"
+    healthCheckPath: /api/health
+    autoDeploy: false            # you press Manual Deploy, the same way as on Railway
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ALLOW_LOCATION_SIMULATION   # demo only: lets testers use a Lilongwe location. Remove after the demo.
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: OTP_HMAC_SECRET
+        sync: false
+      - key: KYC_ENCRYPTION_KEY       # MUST be the same value as before, or saved driver documents cannot be read
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: MAP_API_KEY
+        sync: false
+      - key: MAPBOX_ACCESS_TOKEN
+        sync: false
+      - key: MAPBOX_SERVER_TOKEN
+        sync: false
+      - key: RESEND_API_KEY           # or BREVO_API_KEY, whichever you used for email
+        sync: false
+      - key: CONTACT_EMAIL
+        sync: false
+      - key: PUBLIC_BASE_URL          # the Render address, for example https://aarohan.onrender.com
+        sync: false
