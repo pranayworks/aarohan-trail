@@ -149,8 +149,22 @@
         // Places you went to recently: one tap to go there again.
         if (AR.loadTrips) AR.loadTrips(false).then(function (list) {
           var seen = {}; places.forEach(function (p) { seen[p.name] = 1; });
-          var recents = list.filter(function (t) { return t.done && !t.isParcel && !seen[t.to] && (seen[t.to] = 1); }).slice(0, 3);
+          var rides = list.filter(function (t) { return t.done && !t.isParcel && t.raw && t.raw.dropoffLat != null; });
           var add = AR.$('[data-add]', host); if (!add) return;
+          // One tap to book the same trip again: same destination and the same kind of vehicle.
+          var last = rides[0];
+          if (last && !host.querySelector('[data-repeat]')) {
+            var rb = document.createElement('button'); rb.className = 'shortcut'; rb.setAttribute('data-repeat', '1'); rb.style.borderColor = 'var(--gold-300)';
+            rb.innerHTML = AR.icon('clock', 18) + '<span class="sc-t">Repeat last ride<small class="ellipsis" style="max-width:150px;display:block">' + AR.esc(String(last.to).split(',')[0]) + '</small></span>';
+            rb.addEventListener('click', function () {
+              AR.newTrip('RIDE');
+              var tid = String(last.tier || '').toLowerCase(); if (tid === 'moto' || tid === 'auto' || tid === 'cab') AR.trip.tierId = tid;
+              AR.trip.dest = { lat: last.raw.dropoffLat, lng: last.raw.dropoffLng, name: last.to };
+              AR.nav.go('options');
+            });
+            host.insertBefore(rb, host.firstChild);
+          }
+          var recents = rides.filter(function (t) { return !seen[t.to] && (seen[t.to] = 1); }).slice(0, 5);
           recents.forEach(function (t) {
             var b = document.createElement('button'); b.className = 'shortcut';
             b.innerHTML = AR.icon('clock', 18) + '<span class="ellipsis" style="max-width:140px">' + AR.esc(String(t.to).split(',')[0]) + '</span>';
@@ -205,12 +219,15 @@
 
       function empty() {
         var saved = ((AR.state.profile && AR.state.profile.savedPlaces) || []).map(function (p) { return { label: p.label, name: p.name, area: p.address || p.label, lat: p.lat, lng: p.lng, address: p.address }; });
-        box.innerHTML = '<button class="result" data-map><span class="r-ic" style="color:var(--gold-300)">' + AR.icon('map', 18) + '</span><span class="grow"><div style="font-weight:600">Choose on the map</div><div class="small dim">Drop a pin exactly where you want</div></span>' + AR.icon('chevronRight', 18, 'faint') + '</button>' +
+        var QUICK = ['Airport', 'Hospital', 'Market', 'Bus station', 'Shopping mall', 'Bank', 'School', 'Stadium'];
+        var quick = field === 'pickup' ? '' : '<div class="section-title">Quick picks</div><div class="shortcuts" style="margin-top:0;margin-bottom:6px">' + QUICK.map(function (q) { return '<button class="shortcut" data-q="' + q + '">' + AR.icon('pin', 16) + '<span>' + q + '</span></button>'; }).join('') + '</div>';
+        box.innerHTML = quick + '<button class="result" data-map><span class="r-ic" style="color:var(--gold-300)">' + AR.icon('map', 18) + '</span><span class="grow"><div style="font-weight:600">Choose on the map</div><div class="small dim">Drop a pin exactly where you want</div></span>' + AR.icon('chevronRight', 18, 'faint') + '</button>' +
           (saved.length ? '<div class="section-title">Saved places</div>' + rows(saved) : '') + '<div class="section-title" id="near-title">Popular nearby</div><div id="near"><div class="skeleton sk-row"></div><div class="skeleton sk-row"></div></div>';
         AR.$('[data-map]', box).addEventListener('click', function () {
           AR.nav.go('pick', { title: title, onPick: function (p) { setTimeout(function () { select(p); }, 120); } });
         });
         AR.$$('[data-k]', box).forEach(function (b) { b.addEventListener('click', function () { select(saved[+b.dataset.k]); }); });
+        AR.$$('[data-q]', box).forEach(function (b) { b.addEventListener('click', function () { inp.value = b.dataset.q; run(); }); });
         var o = origin();
         fetch('/api/places/search?q=' + encodeURIComponent('Lilongwe') + '&lat=' + o.lat + '&lng=' + o.lng).then(function (r) { return r.json(); }).then(function (list) {
           var host = AR.$('#near', box); if (!host) return;

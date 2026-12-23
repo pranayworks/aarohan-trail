@@ -137,6 +137,23 @@
         });
       }
 
+      // ---- cash helper: tell the captain how you will pay, so they bring change
+      var NOTES = [1000, 2000, 5000, 10000];
+      function cashHtml(tier) {
+        if (isParcel) return '';
+        var due = tier.finalFare - promoOff(tier);
+        var opts = NOTES.filter(function (n) { return n >= due; });
+        if (typeof T.cash === 'number' && T.cash < due) T.cash = null;
+        var chip = function (key, label) { var on = T.cash === key; return '<button class="shortcut" data-cash="' + key + '" style="' + (on ? 'border-color:var(--gold-300);background:var(--surface-3,var(--surface-2))' : '') + '">' + label + '</button>'; };
+        return '<div class="card" style="margin-top:12px;padding:14px;border-radius:var(--r-md)"><div class="hstack" style="justify-content:space-between;align-items:baseline"><div class="r-title">You pay in cash</div><div class="num" style="font-weight:800;font-size:24px">' + AR.fmt.money(due) + '</div></div>' +
+          '<div class="r-sub" style="margin:2px 0 10px">Tell your captain what you will hand over, so they bring change.</div><div class="shortcuts" style="margin:0">' + chip('EXACT', 'Exact change') + opts.map(function (n) { return chip(n, AR.fmt.money(n) + ' note'); }).join('') + '</div></div>';
+      }
+      function cashNote(tier) {
+        if (isParcel || !T.cash) return '';
+        var due = tier.finalFare - promoOff(tier);
+        return T.cash === 'EXACT' ? 'I will pay exact change.' : 'I will pay with ' + AR.fmt.money(T.cash) + '. Please bring ' + AR.fmt.money(Math.max(0, T.cash - due)) + ' change.';
+      }
+
       function paint() {
         var q = T.quote;
         if (!q) { sheet.innerHTML = '<div class="sheet-handle"></div><div class="rs-scroll"><div class="skeleton" style="height:70px;margin-bottom:12px"></div><div class="skeleton sk-row"></div><div class="skeleton sk-row"></div><div class="skeleton sk-row"></div></div><div class="rs-foot"><div class="skeleton" style="height:52px"></div></div>'; return; }
@@ -146,12 +163,13 @@
           '<div class="meta-line"><b>' + AR.fmt.km(q.route.distanceKm) + '</b><i></i><b>' + Math.round(q.route.durationMins) + ' min</b>' + (q.stopCount ? '<i></i><span>' + q.stopCount + (q.stopCount > 1 ? ' stops' : ' stop') + ' · ' + AR.fmt.money(q.stopFeeMWK) + '</span>' : '') + '</div>' +
           (isParcel ? parcelAdvice() : '') + tiersHtml(q) +
           '<div class="field mt12"><label>Help your captain find you (optional)</label><input class="input" id="pnote" maxlength="160" placeholder="e.g. Blue gate, opposite the market" value="' + AR.esc(T.pickupNote || '') + '"/></div>' +
-          promoHtml(tier) +
+          promoHtml(tier) + cashHtml(tier) +
           '<button class="row card" id="forother" style="margin-top:12px;border-radius:var(--r-md);min-height:56px"><span class="grow"><div class="r-title">Booking for someone else</div><div class="r-sub">Your captain will contact them at pickup</div></span><span class="toggle ' + (T.forOther ? 'on' : '') + '"></span></button>' +
           '<div class="stack gap8 ' + (T.forOther ? '' : 'hide') + '" id="otherbox" style="margin-top:8px"><input class="input" id="oname" placeholder="Their name" maxlength="40" value="' + AR.esc(T.otherName || '') + '"/><div class="input-wrap"><span class="prefix">+265</span><input class="input has-prefix" id="ophone" type="tel" inputmode="tel" placeholder="99 123 4567" value="' + AR.esc(T.otherPhone || '') + '"/></div></div>' +
           '<button class="row card" id="callme" style="margin:12px 0;border-radius:var(--r-md);min-height:56px"><span class="grow"><div class="r-title">Call me when you are close</div><div class="r-sub">Your captain will phone you at pickup</div></span><span class="toggle ' + (T.callOnArrival ? 'on' : '') + '"></span></button></div>' +
           '<div class="rs-foot"><div class="pay-row compact">' + AR.icon('wallet', 22, 'gold') + '<span class="grow"><b>Cash</b><div class="small dim">' + (isParcel ? (T.parcel.payer === 'RECEIVER_AT_DELIVERY' ? 'The receiver pays on delivery' : 'You pay your captain at pickup') : 'Pay your captain at the end of the trip') + '</div></span></div>' +
           '<button class="btn btn-gold" id="book">' + (isParcel ? 'Confirm and book' : 'Book ' + (TIERS[T.tierId] ? TIERS[T.tierId].label : '')) + ' · ' + AR.fmt.money(tier.finalFare - promoOff(tier)) + '</button></div>';
+        AR.$$('[data-cash]', sheet).forEach(function (b) { b.addEventListener('click', function () { var v = b.dataset.cash === 'EXACT' ? 'EXACT' : Number(b.dataset.cash); T.cash = T.cash === v ? null : v; AR.haptic(10); var sc = AR.$('.rs-scroll', sheet), top = sc ? sc.scrollTop : 0; paint(); var sc2 = AR.$('.rs-scroll', sheet); if (sc2) sc2.scrollTop = top; }); });
         var pAdd = AR.$('#promo-add', sheet); if (pAdd) pAdd.addEventListener('click', function () { askPromo(tier); });
         var pRm = AR.$('#promo-rm', sheet); if (pRm) pRm.addEventListener('click', function () { T.promo = null; paint(); });
         fetchPromo(tier);
@@ -182,6 +200,7 @@
         var q = T.quote, k = tierKey(tier);
         if (isParcel && Number(T.parcel.weightKg) > LIMIT_KG[k]) return AR.toast('This parcel is too heavy for a ' + TIERS[k].label + '.', 'gold');
         var note = T.pickupNote || '';
+        var cn = cashNote(tier); if (cn) note = (cn + ' ' + note).trim().slice(0, 160);
         if (T.forOther) {
           var op = AR.phone.normalize(T.otherPhone || '');
           if ((T.otherName || '').length < 2 || !AR.phone.valid(op)) return AR.toast('Enter the passenger\'s name and a valid mobile number.', 'gold');
