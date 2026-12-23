@@ -9,7 +9,12 @@ const emailAuth = require('./emailAuth');
 const docChecks = require('./docChecks');
 
 // In this exact order (the app unlocks them one after another). The two photos are taken live with the camera.
+// Documents every driver must give. A certificate of fitness is asked for every vehicle type unless the owner
+// lists types that do not need one, e.g. FITNESS_NOT_REQUIRED_TYPES=MOTO (after checking the rule with DRTSS).
+const exemptFitness = () => String(process.env.FITNESS_NOT_REQUIRED_TYPES || '').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean);
+const needsFitness = (vehicleType) => !exemptFitness().includes(String(vehicleType || '').toUpperCase());
 const REQUIRED_DOCS = ['NATIONAL_ID', 'DRIVING_LICENSE', 'VEHICLE_REGISTRATION', 'NUMBER_PLATE_PHOTO', 'VEHICLE_PHOTO', 'CERTIFICATE_OF_FITNESS', 'INSURANCE_CERTIFICATE'];
+const requiredDocsFor = (vehicleType) => REQUIRED_DOCS.filter((t) => t !== 'CERTIFICATE_OF_FITNESS' || needsFitness(vehicleType));
 
 // What the reviewer must confirm before an approval is allowed.
 const CHECKLIST = [
@@ -49,7 +54,7 @@ const kycSchema = z.object({
   insurancePolicyNo: z.string().trim().min(4).max(30),
   insuranceCover: z.enum(['THIRD_PARTY', 'PASSENGER']).optional(),
   insuranceExpiry: inDays(7, 'Your insurance'),
-  fitnessExpiry: inDays(1, 'Your certificate of fitness')
+  fitnessExpiry: inDays(1, 'Your certificate of fitness').optional()
 });
 
 const toDate = (s) => new Date(s + 'T00:00:00.000Z');
@@ -83,7 +88,7 @@ function missingFor(d) {
   else if (ageOn(d.user.dateOfBirth) < 18) missing.push('You must be 18 or older');
   if (!d.kyc) missing.push('Identity and licence details');
   const byType = {}; (d.documents || []).forEach((x) => { byType[x.type] = x; });
-  REQUIRED_DOCS.forEach((t) => { const x = byType[t]; if (!x) missing.push('Document: ' + t); else if (x.status === 'REJECTED') missing.push('Replace rejected document: ' + t); });
+  requiredDocsFor(d.vehicle && d.vehicle.type).forEach((t) => { const x = byType[t]; if (!x) missing.push('Document: ' + t); else if (x.status === 'REJECTED') missing.push('Replace rejected document: ' + t); });
   const lv = (d.liveness || [])[0];
   if (!lv) missing.push('Live face check'); else if (lv.status === 'REJECTED') missing.push('Redo the live face check');
   return missing;
@@ -99,8 +104,8 @@ async function getApplication(userId) {
     locked: !!(d.kyc && d.kyc.submittedAt) && d.approvalStatus === 'PENDING',
     vehicle: d.vehicle ? { type: d.vehicle.type, makeModel: d.vehicle.makeModel, color: d.vehicle.color, plateNumber: d.vehicle.plateNumber, year: d.vehicle.year } : null,
     personal: { name: d.user.name, phone: d.user.phone, email: d.user.email, gender: d.user.gender || null, dateOfBirth: d.user.dateOfBirth ? isoDay(d.user.dateOfBirth) : null },
-    kyc: maskedKyc(d.kyc), documents: byType, photo: !!(d.liveness && d.liveness[0] && d.liveness[0].status !== 'REJECTED'), liveness: d.liveness && d.liveness[0] ? { status: d.liveness[0].status, submittedAt: d.liveness[0].submittedAt, rejectionReason: d.liveness[0].rejectionReason || null } : null, requiredDocuments: REQUIRED_DOCS,
-    missing, canSubmit: missing.length === 0
+    kyc: maskedKyc(d.kyc), documents: byType, photo: !!(d.liveness && d.liveness[0] && d.liveness[0].status !== 'REJECTED'), liveness: d.liveness && d.liveness[0] ? { status: d.liveness[0].status, submittedAt: d.liveness[0].submittedAt, rejectionReason: d.liveness[0].rejectionReason || null } : null, 
+    requiredDocuments: requiredDocsFor(d.vehicle && d.vehicle.type), missing, canSubmit: missing.length === 0
   };
 }
 
@@ -112,6 +117,7 @@ async function saveKyc(userId, input, ip) {
   const p = kycSchema.safeParse(input);
   if (!p.success) throw new ApplyError(p.error.issues[0].message, 400, { field: p.error.issues[0].path[0] });
   const v = p.data;
+  if (needsFitness(d.vehicle && d.vehicle.type) && !v.fitnessExpiry) throw new ApplyError('Enter the expiry date of your certificate of fitness.', 400, { field: 'fitnessExpiry' });
   const kinPhone = emailAuth.normalizeMalawiPhone(v.nextOfKinPhone), payPhone = emailAuth.normalizeMalawiPhone(v.payoutPhone);
   if (!authService.validateMalawianPhone(kinPhone)) throw new ApplyError('The next of kin phone number is not a valid Malawian mobile number.', 400, { field: 'nextOfKinPhone' });
   if (!authService.validateMalawianPhone(payPhone)) throw new ApplyError('The payout mobile money number is not valid.', 400, { field: 'payoutPhone' });
@@ -122,7 +128,7 @@ async function saveKyc(userId, input, ip) {
     licenseNumberEnc: crypto2.encrypt(v.licenseNumber), licenseHash: crypto2.fingerprint(v.licenseNumber), licenseLast4: crypto2.last4(v.licenseNumber),
     licenseClass: v.licenseClass.toUpperCase(), licenseExpiry: toDate(v.licenseExpiry), address: v.address, district: v.district,
     nextOfKinName: v.nextOfKinName, nextOfKinPhone: kinPhone, nextOfKinRelation: v.nextOfKinRelation || null, payoutNetwork: v.payoutNetwork, payoutPhone: payPhone,
-    registrationExpiry: toDate(v.registrationExpiry), insurancePolicyNo: v.insurancePolicyNo, insuranceCover: v.insuranceCover || null, insuranceExpiry: toDate(v.insuranceExpiry), fitnessExpiry: toDate(v.fitnessExpiry)
+    registrationExpiry: toDate(v.registrationExpiry), insurancePolicyNo: v.insurancePolicyNo, insuranceCover: v.insuranceCover || null, insuranceExpiry: toDate(v.insuranceExpiry), fitnessExpiry: v.fitnessExpiry ? toDate(v.fitnessExpiry) : null
   };
   try {
     if (d.kyc) await prisma.driverKyc.update({ where: { driverId: d.id }, data });
@@ -313,4 +319,4 @@ async function betterSpot(lat, lng) {
   return null;
 }
 
-module.exports = { betterSpot, pickBetterSpot, expiredDocuments, commissionSummary, performance, hotspots, maxDebt, REQUIRED_DOCS, CHECKLIST, kycSchema, ApplyError, getApplication, saveKyc, submit, adminKyc, saveChecklist, approvalGate, saveVerification, verificationGate, strictApproval, incentives, missingFor, startOfBlantyreDay };
+module.exports = { betterSpot, pickBetterSpot, expiredDocuments, commissionSummary, performance, hotspots, maxDebt, REQUIRED_DOCS, requiredDocsFor, CHECKLIST, kycSchema, ApplyError, getApplication, saveKyc, submit, adminKyc, saveChecklist, approvalGate, saveVerification, verificationGate, strictApproval, incentives, missingFor, startOfBlantyreDay };

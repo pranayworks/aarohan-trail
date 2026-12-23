@@ -5,7 +5,7 @@
   'use strict';
   var AR = window.AR;
 
-  var CAT = { WRONG_FARE: 'Fare issue', DRIVER_CONDUCT: 'Captain or vehicle', PAYMENT_DISPUTE: 'Payment', PARCEL_ISSUE: 'Parcel', LOST_ITEM: 'Lost item', SAFETY: 'Safety', APP_ISSUE: 'App problem', OTHER: 'Something else' };
+  var CAT = { WRONG_FARE: 'Fare issue', DRIVER_CONDUCT: 'Captain or vehicle', PAYMENT_DISPUTE: 'Payment', PARCEL_ISSUE: 'Parcel', LOST_ITEM: 'Lost item', SAFETY: 'Safety', ACCIDENT: 'Accident', APP_ISSUE: 'App problem', OTHER: 'Something else' };
   var TOPICS = {
     fare: { title: 'Fare related issues', icon: 'coin', cat: 'WRONG_FARE', items: [
       ['Why is my fare different from the estimate?', 'Your fare comes from the route distance and trip time. A longer route, extra stops or heavy traffic can change it. Open the trip in My rides to see the fare, booking fee and stop fee.'],
@@ -25,6 +25,7 @@
       ['My parcel is late', 'Open your trip to see where your captain is. If it is much later than expected, raise a ticket.'],
       ['My parcel is damaged or missing', 'Raise a ticket with the trip selected and describe what happened. Photos can be sent to support in the ticket chat later.']] },
     other: { title: 'Other topics', icon: 'help', cat: 'OTHER', items: [
+      ['I was in an accident or someone was hurt', 'Get to a safe place first. If anyone is hurt, call 997 or press SOS. Then raise a ticket and choose Accident with the trip selected: say where it happened, who was hurt and what was damaged. We treat these as urgent.', 'ACCIDENT'],
       ['I have a safety concern', 'If you are in danger now, press SOS in a trip and call 997. For anything else, raise a ticket and choose Safety.', 'SAFETY'],
       ['Something is not working in the app', 'Close and reopen the app. If it still fails, raise a ticket and tell us what you were doing.', 'APP_ISSUE'],
       ['My account or personal details', 'You can edit your details in Account, Personal details. You can also delete your account in Settings.', 'OTHER'],

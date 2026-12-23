@@ -35,5 +35,18 @@ if (cashNoteSrc && cashHtmlSrc) {
 report('The cash note goes to the captain in the pickup note and stays within 160 characters', /var cn = cashNote\(tier\); if \(cn\) note = \(cn \+ ' ' \+ note\)\.trim\(\)\.slice\(0, 160\)/.test(ride));
 report('The server already accepts a pickup note up to 160 characters', /pickupNote: z\.string\(\)\.max\(160\)/.test(rd('sockets/tripHandlers.js')));
 report('The captain app shows the rider note on the offer and the trip', /pickupNote/.test(rd('driver/next/js/dhome.js')) && /pickupNote/.test(rd('driver/next/js/ddrive.js')));
+
+// Accident reports and per-vehicle documents
+const app = rd('services/driverApplication.js'), tk = rd('services/supportTicket.js');
+report('Accident is a ticket type and is always urgent', /'ACCIDENT'/.test(tk) && /category === 'ACCIDENT'\) priority = 'URGENT'/.test(tk));
+report('Both apps offer an accident report', /ACCIDENT/.test(rd('rider/next/js/account2.js')) && /I was in an accident/.test(rd('driver/next/js/daccount.js')));
+process.env.FITNESS_NOT_REQUIRED_TYPES = '';
+const pp = require.resolve('../lib/prisma'); require.cache[pp] = { id: pp, filename: pp, loaded: true, exports: new Proxy({}, { get: () => () => { throw new Error('no db'); } }) };
+let da = require('../services/driverApplication');
+report('By default every vehicle type must give a certificate of fitness', ['MOTO', 'AUTO', 'CAB'].every((t) => da.requiredDocsFor(t).includes('CERTIFICATE_OF_FITNESS')));
+process.env.FITNESS_NOT_REQUIRED_TYPES = 'moto';
+report('Types the owner lists as exempt are not asked for one, others still are', !da.requiredDocsFor('MOTO').includes('CERTIFICATE_OF_FITNESS') && da.requiredDocsFor('CAB').includes('CERTIFICATE_OF_FITNESS') && da.requiredDocsFor('MOTO').length === da.REQUIRED_DOCS.length - 1);
+process.env.FITNESS_NOT_REQUIRED_TYPES = '';
+report('A missing fitness expiry is refused for types that need one', /needsFitness\(d\.vehicle && d\.vehicle\.type\) && !v\.fitnessExpiry/.test(app));
 console.log(`\nRESULT: ${passed}/${total} passed`);
 process.exit(passed === total ? 0 : 1);

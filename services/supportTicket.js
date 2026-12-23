@@ -8,7 +8,7 @@ const prisma = require('../lib/prisma');
 const supportMail = require('./supportMail');
 
 const VALID_CATEGORIES = [
-  'PAYMENT_DISPUTE', 'SAFETY', 'LOST_ITEM', 'DRIVER_CONDUCT',
+  'PAYMENT_DISPUTE', 'SAFETY', 'ACCIDENT', 'LOST_ITEM', 'DRIVER_CONDUCT',
   'APP_ISSUE', 'WRONG_FARE', 'PARCEL_ISSUE', 'OTHER'
 ];
 
@@ -16,6 +16,7 @@ const VALID_CATEGORIES = [
  * Create a SupportTicket (called by rider or driver).
  */
 async function createTicket({ userId, tripId, category, subject, description, priority = 'MEDIUM' }) {
+  if (category === 'ACCIDENT') priority = 'URGENT'; // accidents and injuries go to the top of the queue
   if (!VALID_CATEGORIES.includes(category)) {
     throw new Error(`Invalid category. Must be one of: ${VALID_CATEGORIES.join(', ')}`);
   }
