@@ -33,6 +33,7 @@ const devRouter = require('./routes/dev');
 const ticketsRouter = require('./routes/tickets');
 const legalRouter = require('./routes/legal');
 const trackingRouter = require('./routes/tracking');
+const captainCardRouter = require('./routes/captainCard');
 const promoRouter = require('./routes/promo');
 const sosRouter = require('./routes/sos');
 const meRouter = require('./routes/me');
@@ -261,6 +262,10 @@ app.use('/api', (req, res, next) => {
   if (PUBLIC_API_ROUTES.includes(fullPath)) {
     return next();
   }
+  // Signed public links: the share-my-trip page and the captain ID check page (each token is verified in its own route).
+  if (req.method === 'GET' && /^\/(track|captain-check)\/[^/]+\/data$/.test(req.path)) {
+    return next();
+  }
   return requireAuth(req, res, next);
 });
 
@@ -455,6 +460,8 @@ app.get('/api/app-config', (req, res) => {
 app.use(legalRouter);
 app.use(trackingRouter); // /track/:token page
 app.use('/api', trackingRouter); // /api/trips/:id/share and /api/track/:token/data
+app.use(captainCardRouter); // /captain/:token page
+app.use('/api', captainCardRouter); // /api/driver/id-card and /api/captain-check/:token/data
 app.use('/api/auth', authRouter);
 app.use('/api', ridesRouter);
 app.use('/api', driversRouter);

@@ -549,6 +549,7 @@
         paymentMethod: paymentMethod || 'CASH',
         stops: params.stops || undefined,
         pickupNote: params.pickupNote || undefined,
+        boostMWK: params.boostMWK || undefined,
         callOnArrival: params.callOnArrival || undefined,
         serviceType: params.serviceType || undefined,
         parcel: params.parcel || params.parcelDetail || undefined,

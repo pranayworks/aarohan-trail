@@ -18,11 +18,31 @@
         var p = AR.state.profile || {}, a = D.app || {}, v = a.vehicle;
         el.innerHTML = '<div class="topbar"><h1>Account</h1></div><div class="scroll with-tabs"><div class="profile-head"><span class="avatar">' + AR.esc(AR.fmt.initials(p.name)) + '</span><span class="grow" style="min-width:0"><div style="font-family:var(--font-display);font-size:22px;font-weight:700" class="ellipsis">' + AR.esc(p.name || 'Captain') + '</div><div class="small dim">' + (v ? AR.esc(v.makeModel) + ' · ' + AR.esc(v.plateNumber) : 'Aarohan Captain') + '</div></span><span class="rating-pill">' + AR.icon('star', 16) + Number(a.rating || 5).toFixed(1) + '</span></div>' +
           '<div class="stats" style="margin-top:0"><div class="stat"><b>' + (a.tripsCompleted || 0) + '</b><span>Trips</span></div><div class="stat"><b>' + (a.ratingCount || 0) + '</b><span>Ratings</span></div><div class="stat"><b>' + (p.memberSince ? AR.fmt.month(p.memberSince).split(' ')[0].slice(0, 3) : '-') + '</b><span>Joined</span></div></div>' +
-          '<div class="list stagger mt16">' + AR.row({ id: 'docs', icon: 'file', title: 'Documents and vehicle', sub: 'Status and expiry dates' }) + AR.row({ id: 'inc', icon: 'star', title: 'Daily goals and bonuses', gold: true }) + AR.row({ id: 'perf', icon: 'star', title: 'My performance', sub: 'Acceptance, cancellations, rating' }) + AR.row({ id: 'stmt', icon: 'wallet', title: 'Commission statement' }) + AR.row({ id: 'exp', icon: 'file', title: 'Expenses', sub: 'Fuel, repairs and more' }) + AR.row({ id: 'invite', icon: 'gift', title: 'Invite friends' }) + AR.row({ id: 'help', icon: 'help', title: 'Help', sub: 'Questions and tickets' }) + AR.row({ id: 'safety', icon: 'shieldCheck', title: 'Safety', sub: 'Emergency contacts' }) + AR.row({ id: 'notifications', icon: 'bell', title: 'Notifications' }) + AR.row({ id: 'language', icon: 'map', title: AR.t('language'), sub: AR.lang.get() === 'ny' ? 'Chichewa' : 'English' }) + AR.row({ id: 'settings', icon: 'settings', title: 'Settings' }) + '</div></div>';
+          '<div class="list stagger mt16">' + AR.row({ id: 'idcard', icon: 'shieldCheck', title: 'My captain ID card', sub: 'Show riders or police that you are approved' }) + AR.row({ id: 'docs', icon: 'file', title: 'Documents and vehicle', sub: 'Status and expiry dates' }) + AR.row({ id: 'inc', icon: 'star', title: 'Daily goals and bonuses', gold: true }) + AR.row({ id: 'perf', icon: 'star', title: 'My performance', sub: 'Acceptance, cancellations, rating' }) + AR.row({ id: 'stmt', icon: 'wallet', title: 'Commission statement' }) + AR.row({ id: 'exp', icon: 'file', title: 'Expenses', sub: 'Fuel, repairs and more' }) + AR.row({ id: 'invite', icon: 'gift', title: 'Invite friends' }) + AR.row({ id: 'help', icon: 'help', title: 'Help', sub: 'Questions and tickets' }) + AR.row({ id: 'safety', icon: 'shieldCheck', title: 'Safety', sub: 'Emergency contacts' }) + AR.row({ id: 'notifications', icon: 'bell', title: 'Notifications' }) + AR.row({ id: 'language', icon: 'map', title: AR.t('language'), sub: AR.lang.get() === 'ny' ? 'Chichewa' : 'English' }) + AR.row({ id: 'settings', icon: 'settings', title: 'Settings' }) + '</div></div>';
         var go = function (n) { return function () { AR.nav.go(n, n === 'language' ? {} : undefined); }; };
-        AR.bindRows(el, { docs: go('d-docs'), inc: go('incentives'), perf: go('performance'), stmt: go('commission'), exp: go('expenses'), invite: go('invite'), help: go('help'), safety: go('safety'), notifications: go('notifications'), language: go('language'), settings: go('d-settings') });
+        AR.bindRows(el, { idcard: go('id-card'), docs: go('d-docs'), inc: go('incentives'), perf: go('performance'), stmt: go('commission'), exp: go('expenses'), invite: go('invite'), help: go('help'), safety: go('safety'), notifications: go('notifications'), language: go('language'), settings: go('d-settings') });
       }
       paint(); return { show: async function () { try { await AR.session.refresh(); await AR.D.reloadApp(); } catch (_) {} paint(); } };
+    }
+  });
+
+  // A card the captain can show a rider or a checkpoint. The QR opens a page that checks, live, that the captain is approved.
+  AR.register('id-card', {
+    mount: function (el) {
+      var b = AR.page(el, 'My captain ID card');
+      b.innerHTML = '<div class="center dim" style="padding:40px 0">Loading…</div>';
+      AR.api('/driver/id-card').then(function (d) {
+        var c = d.card || {}, v = c.vehicle || {};
+        b.innerHTML = '<div class="card" style="text-align:center;padding:20px;border:2px solid ' + (c.approved ? 'var(--gold-300)' : 'var(--danger, #c0392b)') + '">' +
+          '<div class="small dim" style="font-weight:700">Aarohan captain</div><div style="font-size:26px;font-weight:800;margin:4px 0">' + AR.esc(c.name || '') + '</div>' +
+          '<div class="' + (c.approved ? 'gold' : '') + '" style="font-weight:700;margin-bottom:12px">' + (c.approved ? 'Approved' : 'Not approved right now') + '</div>' +
+          '<div style="width:220px;max-width:70%;margin:0 auto;background:#fff;padding:8px;border-radius:12px">' + (d.qrSvg || '') + '</div>' +
+          '<div class="mt16" style="font-weight:700">' + AR.esc((v.model || '') + (v.color ? ', ' + v.color : '')) + '</div>' +
+          (v.plate ? '<div class="plate mt8">' + AR.esc(v.plate) + '</div>' : '') + '</div>' +
+          '<p class="dim small mt16">Riders and police can scan the code to check, live, that you are an approved Aarohan captain. It shows your first name, vehicle and plate only.</p>' +
+          '<button class="btn btn-line mt12" id="cp" style="width:100%">Copy the link</button>';
+        AR.$('#cp', b).addEventListener('click', function () { try { navigator.clipboard.writeText(d.url); AR.toast('Link copied.'); } catch (_) { AR.toast(d.url); } });
+      }).catch(function (e) { b.innerHTML = '<div class="card">' + AR.esc((e && e.message) || 'Could not load your ID card. Finish your application first.') + '</div>'; });
     }
   });
 

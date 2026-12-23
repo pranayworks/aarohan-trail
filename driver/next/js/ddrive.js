@@ -49,6 +49,7 @@
         }
         html += '<div class="actions" style="grid-template-columns:repeat(3,1fr)"><button class="action" id="a-nav">' + AR.icon('map', 22) + '<span>Navigate</span></button><button class="action" id="a-chat">' + AR.icon('chat', 22) + '<span>Chat</span><span id="chat-unread-dot" class="chat-dot hidden"></span></button><button class="action" id="a-call">' + AR.icon('phone', 22) + '<span>Call</span></button></div>';
         html += st === 'DRIVER_ARRIVING' ? '<button class="btn btn-gold mt12" id="arrived">I have arrived</button>' : (st === 'ARRIVED' ? '<button class="btn btn-gold mt12" id="start" disabled>Start trip</button>' : '<button class="btn btn-gold mt12" id="finish">Complete trip</button>');
+        if (st === 'ARRIVED' && !parcel) html += '<button class="btn btn-ghost" id="noshow" style="width:100%;margin-top:4px" disabled>Rider not here</button>';
         if (st !== 'IN_TRANSIT') html += '<button class="btn btn-ghost" id="cancel" style="width:100%;margin-top:4px">Cancel trip</button>';
         sh.innerHTML = html;
         AR.$('#a-nav', sh).addEventListener('click', function () { window.open(navUrl(st === 'IN_TRANSIT' ? dt(t) : pt(t)), '_blank'); });
@@ -57,6 +58,24 @@
         var b;
         if ((b = AR.$('#arrived', sh))) b.addEventListener('click', function () { b.classList.add('is-loading'); AR.store().driverArrived(t.id, function (res) { b.classList.remove('is-loading'); if (res && res.success) { D.trip = Object.assign({}, D.trip, res.trip || {}, { status: 'ARRIVED' }); paint(); } else AR.toast((res && res.error) || 'Could not update.', 'gold'); }); });
         if (st === 'ARRIVED') pinBoxes(sh);
+        // After waiting 5 minutes at the pickup the captain may end the trip as a rider no-show (the server checks the time too).
+        if ((b = AR.$('#noshow', sh))) {
+          var arrivedAt = t.arrivedAt ? new Date(t.arrivedAt).getTime() : (D.arrivedLocal || (D.arrivedLocal = Date.now())), WAIT = 5 * 60000, nb = b;
+          var tickNs = setInterval(function () {
+            if (!document.body.contains(nb)) return clearInterval(tickNs);
+            var left = Math.max(0, WAIT - (Date.now() - arrivedAt));
+            nb.disabled = left > 0;
+            nb.textContent = left > 0 ? 'Rider not here (wait ' + Math.floor(left / 60000) + ':' + String(Math.floor(left / 1000) % 60).padStart(2, '0') + ')' : 'Rider not here: end trip';
+          }, 1000);
+          nb.addEventListener('click', function () {
+            nb.classList.add('is-loading'); selfCancel = true;
+            AR.store().socket.timeout(10000).emit('trip:no_show', { tripId: t.id }, function (err, res) {
+              nb.classList.remove('is-loading');
+              if (err || !res || !res.success) { selfCancel = false; return AR.toast((res && res.error) || 'Could not end the trip. Try again.', 'gold'); }
+              AR.toast('Trip ended. The rider may owe a cancellation fee.'); D.trip = null; D.arrivedLocal = null; AR.nav.resetTo('home');
+            });
+          });
+        }
         if ((b = AR.$('#finish', sh))) b.addEventListener('click', function () { complete(); });
         if ((b = AR.$('#cancel', sh))) b.addEventListener('click', function () { askCancel(); });
         var cs = AR.store().chatState ? AR.store().chatState() : null, dot = AR.$('#chat-unread-dot', sh); if (dot && cs) dot.classList.toggle('hidden', !(cs.unread > 0));
@@ -168,7 +187,7 @@
       var submit = AR.$('#submit', el);
       AR.$$('[data-s]', el).forEach(function (b) { b.addEventListener('click', function () { stars = +b.dataset.s; AR.$$('[data-s]', el).forEach(function (x) { x.classList.toggle('on', +x.dataset.s <= stars); }); submit.disabled = false; }); });
       AR.$$('[data-tag]', el).forEach(function (b) { b.addEventListener('click', function () { b.classList.toggle('on'); tags = AR.$$('[data-tag].on', el).map(function (x) { return x.dataset.tag; }); }); });
-      function finish() { D.trip = null; D.done = null; try { AR.loadTrips(true); } catch (_) {} AR.nav.resetTo('home'); }
+      function finish() { D.trip = null; D.done = null; D.arrivedLocal = null; try { AR.loadTrips(true); } catch (_) {} AR.nav.resetTo('home'); }
       AR.$('#skip', el).addEventListener('click', finish);
       submit.addEventListener('click', function () {
         submit.classList.add('is-loading'); var s = AR.store().socket;

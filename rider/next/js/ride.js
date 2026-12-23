@@ -208,12 +208,14 @@
         }
         btn.classList.add('is-loading');
         R.cur = null; R.selfCancel = false;
-        AR.store().requestTrip({
+        R.lastReq = {
           pickup: T.pickup.name, destination: T.dest.name, tier: TIERS[k].label, tierId: k, fare: tier.finalFare, paymentMethod: 'CASH',
           distanceKm: q.route.distanceKm, durationMins: Math.round(q.route.durationMins), quoteId: q.quoteId, promoCode: (T.promo && promoOff(tier) > 0) ? T.promo.code : undefined, routeGeometry: null,
           pickupCoords: { lat: T.pickup.lat, lng: T.pickup.lng }, dropoffCoords: { lat: T.dest.lat, lng: T.dest.lng },
           stops: (T.stops || []).map(stopPoint), pickupNote: note || undefined, callOnArrival: !!T.callOnArrival, serviceType: isParcel ? 'PARCEL' : 'RIDE', parcel: isParcel ? T.parcel : undefined
-        }, function (res) {
+        };
+        R.boost = 0;
+        AR.store().requestTrip(R.lastReq, function (res) {
           btn.classList.remove('is-loading');
           if (res && res.success) { R.cur = res.trip; AR.nav.replace('searching'); }
         });
@@ -229,7 +231,7 @@
   R.askCancel = function (assigned, after) {
     var chosen = null;
     return AR.sheet.open({
-      html: '<h2>Why are you cancelling?</h2><p class="dim small">Your answer helps us improve.' + (assigned ? ' Cancelling after a captain is assigned can lower your rider rating.' : '') + '</p>' +
+      html: '<h2>Why are you cancelling?</h2><p class="dim small">Your answer helps us improve.' + (assigned ? ' Cancelling after a captain is assigned can lower your rider rating, and a cancellation fee may apply if your captain has already been on the way for a while.' : '') + '</p>' +
         '<div class="mt16" id="reasons">' + CANCEL_REASONS.map(function (r, i) { return '<button class="reason" data-i="' + i + '"><span class="radio"></span><span>' + AR.esc(r) + '</span></button>'; }).join('') + '</div>' +
         '<textarea class="textarea hide" id="other" maxlength="200" placeholder="Tell us what happened"></textarea>' +
         '<div class="stack gap12 mt16"><button class="btn btn-gold" id="confirm" disabled>Cancel trip</button><button class="btn btn-ghost" style="width:100%" id="keep">Keep my trip</button></div>',
@@ -277,7 +279,28 @@
         '<div class="timer-bar"><i id="bar"></i></div></div>' +
         '<div class="search-foot"><div class="trip-mini"><div class="mini-rail"><i></i><b></b><em></em></div><div class="grow" style="min-width:0"><div class="ellipsis" style="font-weight:600">' + AR.esc((T.pickup && T.pickup.name) || '') + '</div><div class="ellipsis dim" style="font-weight:600;margin-top:6px">' + AR.esc((T.dest && T.dest.name) || '') + '</div></div>' +
         '<div style="text-align:right"><div class="num" style="font-weight:700">' + AR.fmt.money(fare) + '</div><div class="small dim">' + (isParcel ? 'Parcel' : ((TIERS[tk] || {}).label || '')) + '</div></div></div>' +
+        '<div id="boost" class="card hide" style="margin-top:14px;padding:14px;border-radius:var(--r-md)"></div>' +
         '<button class="btn btn-line mt16" id="cancel">Cancel</button></div>';
+
+      // After 20 seconds with no yes, offer to add money. It goes 100% to the captain and is paid in cash with the fare.
+      var BOOSTS = [500, 1000, 2000], boostEl = AR.$('#boost', el);
+      function paintBoost() {
+        var added = R.boost || 0;
+        boostEl.innerHTML = '<div class="r-title">No captain yet?</div><div class="r-sub" style="margin:2px 0 10px">' + (added ? 'You added <b>' + AR.fmt.money(added) + '</b> for the captain. ' : '') + 'Add money to get a captain to say yes sooner. All of it goes to your captain, and you pay it in cash with your fare.</div>' +
+          '<div class="shortcuts" style="margin:0">' + BOOSTS.map(function (n) { return '<button class="shortcut" data-b="' + n + '">+ ' + AR.fmt.money(n) + '</button>'; }).join('') + '</div>';
+        AR.$$('[data-b]', boostEl).forEach(function (b) {
+          b.addEventListener('click', function () {
+            var tid = (R.cur && R.cur.id) || ((AR.store().getState() || {}).activeTrip || {}).id, sk = AR.store().socket;
+            if (!tid || !sk) return AR.toast('Not connected. Try again.', 'gold');
+            b.classList.add('is-loading');
+            sk.timeout(10000).emit('trip:boost', { tripId: tid, amountMWK: Number(b.dataset.b) }, function (err, res) {
+              b.classList.remove('is-loading');
+              if (err || !res || !res.success) return AR.toast((res && res.error) || 'Could not add the money. Try again.', 'gold');
+              R.boost = res.boostMWK; AR.haptic(15); AR.toast('Added. Captains nearby can now see it.'); paintBoost();
+            });
+          });
+        });
+      }
 
       var t0 = Date.now(), n = 0;
       var st = AR.$('#st', el), ss = AR.$('#ss', el);
@@ -286,6 +309,7 @@
         var s = Math.floor((Date.now() - t0) / 1000);
         AR.$('#clock', el).textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
         AR.$('#bar', el).style.width = Math.min(100, (s / 90) * 100) + '%';
+        if (s >= 20 && boostEl.classList.contains('hide') && !isParcel) { boostEl.classList.remove('hide'); paintBoost(); }
         var idx = Math.min(phrases.length - 1, Math.floor(s / 12));
         if (idx !== n) { n = idx; st.style.opacity = 0; ss.style.opacity = 0; setTimeout(function () { st.textContent = phrases[n][0]; ss.textContent = phrases[n][1]; st.style.opacity = 1; ss.style.opacity = 1; }, 220); }
       }, 1000);
@@ -341,7 +365,7 @@
         else if (st === 'ARRIVED') eta = isParcel ? 'Give the pickup code to your captain' : 'Share your PIN to start the ride';
         var pinHtml = (st !== 'IN_TRANSIT' && t.pin) ? '<div class="pin-card mt12"><div><div class="small gold" style="font-weight:700">' + (isParcel ? 'Pickup code' : 'Your PIN') + '</div><div class="tiny dim">' + (isParcel ? 'Give it to the captain when they collect the parcel.' : 'Tell it to your captain only when you board.') + '</div></div><div class="pin-digits">' + String(t.pin).split('').map(function (c) { return '<b>' + AR.esc(c) + '</b>'; }).join('') + '</div></div>' : '';
         var delHtml = (isParcel && t.deliveryCode) ? '<div class="pin-card mt12" style="border-color:rgba(var(--tint2-rgb), .45);background:rgba(var(--tint2-rgb), .08)"><div><div class="small steel" style="font-weight:700">Delivery code</div><div class="tiny dim">Share it with the receiver. They give it to the captain on delivery.</div></div><div class="pin-digits">' + String(t.deliveryCode).split('').map(function (c) { return '<b style="border-color:var(--steel-400);color:var(--steel-200)">' + AR.esc(c) + '</b>'; }).join('') + '</div></div>' : '';
-        sheet.innerHTML = '<div class="sheet-handle"></div><div class="status-line">' + headline + '</div><div class="dim" style="margin-top:2px">' + AR.esc(eta) + '</div>' +
+        sheet.innerHTML = '<div class="sheet-handle"></div><div class="status-line">' + headline + '</div><div class="dim" style="margin-top:2px" id="eta-line">' + AR.esc(eta) + '</div><div class="small" style="margin-top:2px;color:var(--gold-300)" id="loc-age"></div>' +
           '<div class="hstack gap12 mt16"><div class="avatar">' + AR.esc(AR.fmt.initials(dName(d))) + '</div><div class="grow" style="min-width:0"><div style="font-weight:700;font-size:17px" class="ellipsis">' + AR.esc(dName(d)) + '</div>' +
           '<div class="hstack gap8 small dim">' + AR.icon('star', 14, 'gold') + '<span>' + (d && d.rating ? Number(d.rating).toFixed(1) : '5.0') + '</span><span>·</span><span class="ellipsis">' + AR.esc(v.model + (v.color ? ', ' + v.color : '')) + '</span></div></div>' +
           (v.plate ? '<span class="plate">' + AR.esc(v.plate) + '</span>' : '') + '</div>' + pinHtml + delHtml +
@@ -361,12 +385,19 @@
         if (kind === 'moved' && payload) {
           var ll = [payload.lat, payload.lng];
           if (!vehicle) vehicle = L.marker(ll, { icon: AR.map.icon('vehicle', AR.icon(AR.vehicleIcon(T.tierId), 20)), interactive: false }).addTo(map); else vehicle.setLatLng(ll);
-          R.driverLoc = { lat: payload.lat, lng: payload.lng };
+          R.driverLoc = { lat: payload.lat, lng: payload.lng }; R.driverLocAt = Date.now();
         }
         paint();
       };
+      // If the captain's phone has gone quiet, say how long ago we last heard, so a frozen dot is not mistaken for a stopped captain.
+      var ageTimer = setInterval(function () {
+        var el2 = AR.$('#loc-age', el), st2 = (tripNow().status || '');
+        if (!el2) return;
+        var age = R.driverLocAt ? Math.round((Date.now() - R.driverLocAt) / 1000) : null;
+        el2.textContent = (age != null && age > 25 && (st2 === 'DRIVER_ARRIVING' || st2 === 'IN_TRANSIT')) ? 'Captain location last updated ' + (age >= 90 ? Math.round(age / 60) + ' min' : age + ' s') + ' ago. Their signal may be weak.' : '';
+      }, 5000);
       drawRoute(); paint();
-      return { destroy: function () { R.onTrack = null; try { map.remove(); } catch (_) {} } };
+      return { destroy: function () { clearInterval(ageTimer); R.onTrack = null; try { map.remove(); } catch (_) {} } };
     }
   });
 
@@ -479,9 +510,22 @@
     AR.onSocket('trip:no_drivers', function (p) {
       var top = AR.nav.current && AR.nav.current();
       if (top && top.name === 'searching') {
-        AR.sheet.open({ html: '<h2>No captains available right now</h2><p class="dim">All nearby captains are busy. Please try again in a few minutes.</p>' + (p && p.debug ? '<div class="suggest mt16" style="align-items:flex-start">' + AR.icon('info', 20) + '<span><b>Test server info</b><br>' + p.debug.map(AR.esc).join('<br>') + '</span></div>' : '') + '<div class="stack gap12 mt24"><button class="btn btn-gold" id="again">Try again</button><button class="btn btn-ghost" style="width:100%" id="home">Back to home</button></div>',
+        var offers = [500, 1000, 2000];
+        AR.sheet.open({ html: '<h2>No captain said yes</h2><p class="dim">Captains nearby are busy or did not answer. You can add money for the captain and we will search again. All of it goes to your captain, and you pay it in cash with your fare.</p>' +
+          '<div class="shortcuts" style="margin:12px 0 0">' + offers.map(function (n) { return '<button class="shortcut" data-add="' + n + '">+ ' + AR.fmt.money(n) + '</button>'; }).join('') + '</div>' +
+          '<div class="stack gap12 mt16"><button class="btn btn-gold" id="again">Search again</button><button class="btn btn-ghost" style="width:100%" id="home">Back to home</button></div>',
           onOpen: function (c) {
-            AR.$('#again', c.el).addEventListener('click', function () { c.close(); AR.nav.replace('options'); });
+            var extra = 0;
+            AR.$$('[data-add]', c.el).forEach(function (b) { b.addEventListener('click', function () { extra = extra === Number(b.dataset.add) ? 0 : Number(b.dataset.add); AR.$$('[data-add]', c.el).forEach(function (x) { x.style.borderColor = (Number(x.dataset.add) === extra) ? 'var(--gold-300)' : ''; }); AR.$('#again', c.el).textContent = extra ? 'Add ' + AR.fmt.money(extra) + ' and search again' : 'Search again'; }); });
+            AR.$('#again', c.el).addEventListener('click', function () {
+              if (!R.lastReq) { c.close(); return AR.nav.replace('options'); }
+              var btn = AR.$('#again', c.el); btn.classList.add('is-loading');
+              R.boost = (R.boost || 0) + extra; R.cur = null; R.selfCancel = false;
+              AR.store().requestTrip(Object.assign({}, R.lastReq, { boostMWK: R.boost }), function (res) {
+                btn.classList.remove('is-loading');
+                if (res && res.success) { R.cur = res.trip; c.close(); AR.nav.replace('searching'); } else { AR.toast((res && res.error) || 'Could not search again.', 'gold'); }
+              });
+            });
             AR.$('#home', c.el).addEventListener('click', function () { c.close(); AR.nav.resetTo('home'); });
           } });
       }

@@ -45,6 +45,7 @@ const socketTripRequestSchema = z.object({
   parcelDetail: parcelInputSchema.optional(),
   parcel: parcelInputSchema.optional(),
   pickupNote: z.string().max(160).optional(),
+  boostMWK: z.number().int().min(0).max(100000).optional(),
   callOnArrival: z.boolean().optional(),
   pickup: z.union([
     z.string(),
@@ -267,6 +268,7 @@ function registerTripHandlers(io, socket) {
             durationMins,
             fareMWK: chargedFare,
             discountMWK,
+            driverTipMWK: require('../services/tripRules').clampBoost(reqData.boostMWK), // extra money for the captain, from the rider
             promoCode: promoResult ? promoResult.promo.code : null,
             baseFareMWK: baseFare,
             bookingFeeMWK: 150,
@@ -874,6 +876,48 @@ function registerTripHandlers(io, socket) {
   });
 
   // 9. Trip Cancelled
+  // Rider adds money (100% to the captain) while the trip is still looking for one.
+  socket.on('trip:boost', async (data = {}, callback) => {
+    try {
+      const rules = require('../services/tripRules');
+      const tripId = data && data.tripId, add = Number(data && data.amountMWK);
+      if (!tripId || !Number.isFinite(add) || add < rules.BOOST_STEP) throw new Error('Choose an amount to add.');
+      const trip = await prisma.trip.findFirst({ where: { id: tripId, riderId: socket.userId, status: { in: ['REQUESTED', 'OFFERED'] }, driverId: null } });
+      if (!trip) throw new Error('This trip is no longer looking for a captain.');
+      const total = rules.clampBoost((trip.driverTipMWK || 0) + add);
+      if (total <= (trip.driverTipMWK || 0)) throw new Error('You have already added the most you can (MK ' + rules.boostMax().toLocaleString() + ').');
+      const updated = await prisma.trip.update({ where: { id: trip.id }, data: { driverTipMWK: total } });
+      await prisma.tripStatusHistory.create({ data: { tripId: trip.id, fromStatus: trip.status, status: trip.status, changedBy: socket.userId, reason: 'Rider added MK ' + (total - (trip.driverTipMWK || 0)) + ' for the captain' } });
+      io.to(`user:${trip.riderId}`).emit('trip:boosted', { tripId: trip.id, boostMWK: total });
+      if (typeof callback === 'function') callback({ success: true, boostMWK: total, trip: updated });
+    } catch (err) {
+      if (typeof callback === 'function') callback({ success: false, error: err.message });
+    }
+  });
+
+  // Captain waited at the pickup and the rider never came.
+  socket.on('trip:no_show', async (data = {}, callback) => {
+    try {
+      const rules = require('../services/tripRules');
+      if (!socket.driverId) throw new Error('Only a captain can do this.');
+      const trip = await prisma.trip.findFirst({ where: { id: data && data.tripId, driverId: socket.driverId, status: 'ARRIVED' } });
+      if (!trip) throw new Error('This trip is not waiting at the pickup.');
+      const st = rules.noShowStatus(trip);
+      if (!st.ok) throw new Error('Please wait ' + Math.ceil(st.remainingMs / 60000) + ' more minute(s) for your rider.');
+      const reason = 'Rider did not show up';
+      const updated = await prisma.$transaction(async (tx) => {
+        const t = await tx.trip.update({ where: { id: trip.id }, data: { status: 'CANCELLED_BY_DRIVER', cancelledBy: 'DRIVER', cancelReason: reason, cancelledAt: new Date(), cancellationFeeMWK: rules.cancelFeeMWK() } });
+        await tx.tripStatusHistory.create({ data: { tripId: t.id, fromStatus: 'ARRIVED', status: 'CANCELLED_BY_DRIVER', changedBy: socket.userId, reason } });
+        return t;
+      });
+      const drv = await prisma.driver.findUnique({ where: { id: socket.driverId }, select: { userId: true } });
+      emitTripEvent(io, 'trip:cancelled', updated, () => ({ tripId: updated.id, status: 'CANCELLED_BY_DRIVER', reason: 'Your captain waited and could not reach you, so the trip was ended. A cancellation fee of MK ' + rules.cancelFeeMWK().toLocaleString() + ' may apply.' }), { riderId: trip.riderId, driverUserId: drv ? drv.userId : null });
+      if (typeof callback === 'function') callback({ success: true, trip: updated, feeMWK: rules.cancelFeeMWK() });
+    } catch (err) {
+      if (typeof callback === 'function') callback({ success: false, error: err.message });
+    }
+  });
+
   socket.on('trip:cancel', async (data = {}, callback) => {
     try {
       const parsed = socketTripCancelSchema.safeParse(data);
@@ -907,7 +951,8 @@ function registerTripHandlers(io, socket) {
               status: newStatus,
               cancelledBy: isRider ? 'RIDER' : 'DRIVER',
               cancelReason: reason,
-              cancelledAt: new Date()
+              cancelledAt: new Date(),
+              cancellationFeeMWK: isRider ? require('../services/tripRules').riderCancelFee(trip) : 0
             }
           });
           await tx.tripStatusHistory.create({
