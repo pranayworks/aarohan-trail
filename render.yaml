@@ -10,7 +10,7 @@ services:
     branch: main
     dockerfilePath: ./Dockerfile
     # Render's free plan has no pre-deploy step, so the database migrations run when the server starts.
-    dockerCommand: sh -c "node node_modules/prisma/build/index.js migrate deploy && node server.js"
+    dockerCommand: node scripts/start-render.js
     healthCheckPath: /api/health
     autoDeploy: false            # you press Manual Deploy, the same way as on Railway
     envVars:
