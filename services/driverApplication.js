@@ -47,6 +47,7 @@ const kycSchema = z.object({
   payoutPhone: PHONE,
   registrationExpiry: inDays(1, 'Your vehicle registration'),
   insurancePolicyNo: z.string().trim().min(4).max(30),
+  insuranceCover: z.enum(['THIRD_PARTY', 'PASSENGER']).optional(),
   insuranceExpiry: inDays(7, 'Your insurance'),
   fitnessExpiry: inDays(1, 'Your certificate of fitness')
 });
@@ -68,7 +69,7 @@ function maskedKyc(k) {
   return {
     legalName: k.legalName, nationalIdLast4: k.nationalIdLast4, licenseLast4: k.licenseLast4, licenseClass: k.licenseClass, licenseExpiry: isoDay(k.licenseExpiry),
     address: k.address, district: k.district, nextOfKinName: k.nextOfKinName, nextOfKinPhone: k.nextOfKinPhone, nextOfKinRelation: k.nextOfKinRelation,
-    payoutNetwork: k.payoutNetwork, payoutPhone: k.payoutPhone, registrationExpiry: isoDay(k.registrationExpiry), insurancePolicyNo: k.insurancePolicyNo,
+    payoutNetwork: k.payoutNetwork, payoutPhone: k.payoutPhone, registrationExpiry: isoDay(k.registrationExpiry), insurancePolicyNo: k.insurancePolicyNo, insuranceCover: k.insuranceCover || null,
     insuranceExpiry: isoDay(k.insuranceExpiry), fitnessExpiry: isoDay(k.fitnessExpiry), submittedAt: k.submittedAt
   };
 }
@@ -121,7 +122,7 @@ async function saveKyc(userId, input, ip) {
     licenseNumberEnc: crypto2.encrypt(v.licenseNumber), licenseHash: crypto2.fingerprint(v.licenseNumber), licenseLast4: crypto2.last4(v.licenseNumber),
     licenseClass: v.licenseClass.toUpperCase(), licenseExpiry: toDate(v.licenseExpiry), address: v.address, district: v.district,
     nextOfKinName: v.nextOfKinName, nextOfKinPhone: kinPhone, nextOfKinRelation: v.nextOfKinRelation || null, payoutNetwork: v.payoutNetwork, payoutPhone: payPhone,
-    registrationExpiry: toDate(v.registrationExpiry), insurancePolicyNo: v.insurancePolicyNo, insuranceExpiry: toDate(v.insuranceExpiry), fitnessExpiry: toDate(v.fitnessExpiry)
+    registrationExpiry: toDate(v.registrationExpiry), insurancePolicyNo: v.insurancePolicyNo, insuranceCover: v.insuranceCover || null, insuranceExpiry: toDate(v.insuranceExpiry), fitnessExpiry: toDate(v.fitnessExpiry)
   };
   try {
     if (d.kyc) await prisma.driverKyc.update({ where: { driverId: d.id }, data });

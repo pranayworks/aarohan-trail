@@ -987,6 +987,7 @@ model DriverKyc {
   payoutPhone           String
   registrationExpiry    DateTime
   insurancePolicyNo     String
+  insuranceCover        String?   // THIRD_PARTY (legal minimum) or PASSENGER (also covers fare-paying passengers)
   insuranceExpiry       DateTime
   fitnessExpiry         DateTime
   declarationAcceptedAt DateTime?
