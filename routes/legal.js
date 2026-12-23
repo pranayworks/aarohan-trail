@@ -93,6 +93,19 @@ router.get('/legal/privacy', (req, res) => {
   }
 });
 
+// 2b. Complaints page and captain agreement (both DRAFT until a lawyer has reviewed them)
+[['complaints', 'Complaints and Feedback', 'complaints.md', 'Complaints page'], ['driver-agreement', 'Captain Agreement', 'driver-agreement.md', 'Captain agreement']].forEach(([slug, title, file, label]) => {
+  router.get('/legal/' + slug, (req, res) => {
+    try {
+      const content = fs.readFileSync(path.join(__dirname, '..', 'legal', file), 'utf8');
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.send(renderLegalHtml(title, 'DRAFT v0.1', content));
+    } catch (err) {
+      res.status(500).send(label + ' could not be loaded.');
+    }
+  });
+});
+
 // 3. Record Consent API
 // Accepts either { documentType } or the rider app's { type: 'TERMS_AND_PRIVACY' } (records both
 // documents). Each user + document + version is recorded ONCE.

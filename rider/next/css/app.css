@@ -448,3 +448,10 @@ html, body { background: var(--bg); }
 .ad-dots { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 4px; }
 .ad-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(47,52,60,.25); }
 .ad-dots i.on { background: #2F343C; }
+
+/* Larger text: bigger words and buttons for easier reading outdoors */
+:root[data-bigtext] body { font-size: 19px; }
+:root[data-bigtext] .small { font-size: 15.5px; } :root[data-bigtext] .tiny { font-size: 14px; } :root[data-bigtext] .big { font-size: 26px; }
+:root[data-bigtext] .btn { min-height: 60px; font-size: 19px; } :root[data-bigtext] .btn-sm { min-height: 48px; font-size: 16px; }
+:root[data-bigtext] .r-title { font-size: 18px; } :root[data-bigtext] .r-sub { font-size: 15px; } :root[data-bigtext] .topbar h1 { font-size: 23px; }
+:root[data-bigtext] .tab { font-size: 13.5px; } :root[data-bigtext] .input, :root[data-bigtext] input, :root[data-bigtext] select, :root[data-bigtext] textarea { font-size: 18px; }

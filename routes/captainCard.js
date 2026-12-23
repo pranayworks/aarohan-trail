@@ -54,6 +54,22 @@ router.get('/driver/id-card', requireAuth, async (req, res) => {
   } catch (err) { res.status(500).json({ error: 'Could not load your ID card.' }); }
 });
 
+// Is this trip's captain covered for passengers? Only says yes when ALL of these hold: the captain said their policy covers
+// passengers, a reviewer recorded how the insurance certificate was verified, and the policy has not expired. Otherwise no badge.
+router.get('/trips/:tripId/insured', requireAuth, async (req, res) => {
+  try {
+    const trip = await prisma.trip.findFirst({
+      where: { id: req.params.tripId, OR: [{ riderId: req.user.id }, { driver: { userId: req.user.id } }] },
+      select: { driverId: true }
+    });
+    if (!trip || !trip.driverId) return res.json({ passengerCover: false });
+    const kyc = await prisma.driverKyc.findUnique({ where: { driverId: trip.driverId }, select: { insuranceCover: true, insuranceExpiry: true, verification: true } });
+    const rec = kyc && kyc.verification && kyc.verification.INSURANCE_CERTIFICATE;
+    const live = kyc && kyc.insuranceExpiry && new Date(kyc.insuranceExpiry).getTime() >= Date.now();
+    res.json({ passengerCover: !!(kyc && kyc.insuranceCover === 'PASSENGER' && rec && rec.method && live) });
+  } catch (err) { res.json({ passengerCover: false }); }
+});
+
 router.get('/captain-check/:token/data', async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store');

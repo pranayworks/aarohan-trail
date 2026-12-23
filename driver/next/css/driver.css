@@ -32,3 +32,10 @@
 .waiting-art { width: 120px; height: 120px; margin: 0 auto 20px; border-radius: 36px; background: var(--surface); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; color: var(--gold-300); animation: floaty 4s ease-in-out infinite; box-shadow: var(--card-shadow); }
 .step .r-title, .doc .r-title { font-weight: 600; font-size: 16px; }
 .step .r-sub, .doc .r-sub { font-size: 13px; color: var(--text-dim); margin-top: 1px; }
+
+/* Larger text: bigger words and buttons for easier reading outdoors */
+:root[data-bigtext] body { font-size: 19px; }
+:root[data-bigtext] .small { font-size: 15.5px; } :root[data-bigtext] .tiny { font-size: 14px; } :root[data-bigtext] .big { font-size: 26px; }
+:root[data-bigtext] .btn { min-height: 60px; font-size: 19px; } :root[data-bigtext] .btn-sm { min-height: 48px; font-size: 16px; }
+:root[data-bigtext] .r-title { font-size: 18px; } :root[data-bigtext] .r-sub { font-size: 15px; } :root[data-bigtext] .topbar h1 { font-size: 23px; }
+:root[data-bigtext] .tab { font-size: 13.5px; } :root[data-bigtext] .input, :root[data-bigtext] input, :root[data-bigtext] select, :root[data-bigtext] textarea { font-size: 18px; }
