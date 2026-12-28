@@ -282,6 +282,17 @@ router.delete('/me/places/:id', requireAuth, async (req, res) => {
 // ---------------------------------------------------------------------------
 // Rewards and Aarohan coins (earned, not bought; redeeming opens later)
 // ---------------------------------------------------------------------------
+// Invite a new captain: when they are approved and finish enough trips, the person who invited them earns a cash bonus.
+// Aarohan staff apply it as a credit against the commission owed (same as the daily bonuses). Nothing is paid automatically.
+async function captainRecruits(referredUserIds) {
+  const goal = Number(process.env.CAPTAIN_REFERRAL_TRIPS) || 20, bonus = Number(process.env.CAPTAIN_REFERRAL_BONUS_MWK) || 2000;
+  try {
+    if (!referredUserIds.length) return { goalTrips: goal, bonusMWK: bonus, recruits: [] };
+    const ds = await prisma.driver.findMany({ where: { userId: { in: referredUserIds }, approvalStatus: 'APPROVED' }, select: { tripsCompleted: true, user: { select: { name: true } } } });
+    return { goalTrips: goal, bonusMWK: bonus, recruits: ds.map((d) => ({ name: String(d.user && d.user.name || 'Captain').split(' ')[0], trips: d.tripsCompleted, reached: d.tripsCompleted >= goal })) };
+  } catch (_) { return { goalTrips: goal, bonusMWK: bonus, recruits: [] }; }
+}
+
 router.get('/me/rewards', requireAuth, async (req, res) => {
   try {
     const user = await prisma.user.findUnique({ where: { id: req.user.id }, select: { id: true, referralCode: true, referredById: true, createdAt: true } });
@@ -327,6 +338,7 @@ router.get('/me/rewards', requireAuth, async (req, res) => {
       referralCode,
       referredCount: referred.length,
       qualifiedReferrals: qualified.length,
+      captainRecruits: await captainRecruits(referred.map((r) => r.id)),
       history
     });
   } catch (err) {
