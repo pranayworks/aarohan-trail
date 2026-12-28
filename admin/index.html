@@ -134,6 +134,11 @@
           <span>Users &amp; Accounts</span>
         </button>
 
+        <button onclick="switchAdminTab('promos')" id="tab-btn-promos" class="admin-nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-semibold text-xs text-on-surface-variant hover:bg-surface-container transition-colors">
+          <span class="material-symbols-outlined text-[20px]">sell</span>
+          <span>Promo codes</span>
+        </button>
+
         <button onclick="switchAdminTab('dispatch')" id="tab-btn-dispatch" class="admin-nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-bold text-xs text-primary bg-primary-fixed/40 transition-colors">
           <span class="material-symbols-outlined text-[20px]">radar</span>
           <span>Live Fleet &amp; Dispatch</span>
@@ -917,6 +922,30 @@
         <div id="users-total" class="text-[11px] text-on-surface-variant"></div>
       </section>
 
+      <!-- PROMO CODES -->
+      <section id="tab-promos" class="admin-panel hidden flex flex-col gap-4">
+        <div><h2 class="text-lg font-extrabold text-on-surface">Promo codes</h2><p class="text-xs text-on-surface-variant">A percentage code is limited to 30%, because the discount comes out of Aarohan's 30% commission. The captain's 70% is never reduced.</p></div>
+        <div class="bg-surface-container-lowest rounded-2xl p-4 border border-outline-variant/30 shadow-sm">
+          <div class="grid md:grid-cols-4 gap-3 text-xs">
+            <input id="pc-code" placeholder="Code (e.g. WELCOME)" maxlength="30" class="h-9 px-3 bg-surface-container-low rounded-xl outline-none border border-outline-variant/40">
+            <select id="pc-kind" class="h-9 px-3 bg-surface-container-low rounded-xl outline-none border border-outline-variant/40"><option value="PERCENT">Percent off</option><option value="FIXED">Fixed MK off</option></select>
+            <input id="pc-value" type="number" min="1" placeholder="Value (% or MK)" class="h-9 px-3 bg-surface-container-low rounded-xl outline-none border border-outline-variant/40">
+            <input id="pc-max" type="number" min="1" placeholder="Max MK off one ride (optional)" class="h-9 px-3 bg-surface-container-low rounded-xl outline-none border border-outline-variant/40">
+            <input id="pc-uses" type="number" min="1" placeholder="Total uses (optional)" class="h-9 px-3 bg-surface-container-low rounded-xl outline-none border border-outline-variant/40">
+            <input id="pc-per" type="number" min="1" value="1" placeholder="Uses per rider" class="h-9 px-3 bg-surface-container-low rounded-xl outline-none border border-outline-variant/40">
+            <input id="pc-exp" type="date" class="h-9 px-3 bg-surface-container-low rounded-xl outline-none border border-outline-variant/40" title="Last day (optional)">
+            <label class="flex items-center gap-2 font-semibold"><input id="pc-first" type="checkbox"> First ride only</label>
+            <input id="pc-desc" placeholder="Note shown to rider (optional)" maxlength="120" class="h-9 px-3 bg-surface-container-low rounded-xl outline-none border border-outline-variant/40 md:col-span-3">
+            <button onclick="createPromo()" class="h-9 rounded-xl bg-primary text-on-primary font-bold">Create code</button>
+          </div>
+          <div id="pc-msg" class="text-xs mt-2 font-semibold"></div>
+        </div>
+        <div class="bg-surface-container-lowest rounded-2xl border border-outline-variant/30 shadow-sm overflow-x-auto">
+          <table class="w-full text-left text-xs"><thead class="bg-surface-container-low text-on-surface-variant uppercase text-[10px] tracking-wider"><tr><th class="p-3">Code</th><th class="p-3">Discount</th><th class="p-3">Used</th><th class="p-3">Ends</th><th class="p-3">State</th><th class="p-3"></th></tr></thead>
+          <tbody id="promos-tbody" class="divide-y divide-outline-variant/20"><tr><td colspan="6" class="p-6 text-center text-on-surface-variant">Loading...</td></tr></tbody></table>
+        </div>
+      </section>
+
       <!-- Rider ADS -->
       <section id="tab-ads-rider" class="admin-panel hidden flex flex-col gap-4">
         <div class="flex items-center justify-between"><div><h2 class="text-lg font-extrabold text-on-surface">Rider app ads</h2><p class="text-xs text-on-surface-variant">Upload a picture or a short video. It appears on the Home screen of the rider app, with a small "Ad" label.</p></div><button onclick="loadAds('RIDER')" class="px-3 py-1.5 rounded-lg bg-surface-container-high text-xs font-bold">Refresh</button></div>
@@ -1166,6 +1195,8 @@
       else if (tabName === 'audit') { loadAudit(1); }
       else if (tabName === 'overview') {
         loadOverview();
+      } else if (tabName === 'promos') {
+        loadPromos();
       } else if (tabName === 'users') {
         loadUsers();
       } else if (tabName === 'trips') {
@@ -1868,6 +1899,34 @@
     // =========================================================================
     // USERS & ACCOUNTS
     // =========================================================================
+    // PROMO CODES
+    async function loadPromos() {
+      const tb = document.getElementById('promos-tbody'); if (!tb) return;
+      try {
+        const res = await authFetch('/api/admin/promos'); const d = await res.json(); if (!res.ok) throw new Error(d.error || 'Could not load');
+        tb.innerHTML = d.promos.length ? d.promos.map((p) => {
+          const off = p.kind === 'PERCENT' ? p.value + '%' + (p.maxDiscountMWK ? ' (max MK ' + p.maxDiscountMWK + ')' : '') : 'MK ' + p.value;
+          const ended = p.expiresAt && new Date(p.expiresAt) < new Date();
+          const state = !p.active ? 'Off' : ended ? 'Ended' : (p.maxUses && p.usedCount >= p.maxUses) ? 'Used up' : 'Live';
+          return '<tr><td class="p-3 font-bold">' + escapeHtml(p.code) + (p.description ? '<div class="font-normal text-on-surface-variant">' + escapeHtml(p.description) + '</div>' : '') + '</td><td class="p-3">' + escapeHtml(off) + (p.firstRideOnly ? ' &middot; first ride' : '') + '</td><td class="p-3">' + p.usedCount + (p.maxUses ? ' / ' + p.maxUses : '') + '</td><td class="p-3">' + (p.expiresAt ? new Date(p.expiresAt).toLocaleDateString() : '-') + '</td><td class="p-3 font-bold">' + state + '</td><td class="p-3"><button onclick="togglePromo(\'' + p.id + '\',' + (!p.active) + ')" class="px-3 py-1.5 rounded-lg border border-outline-variant/50 font-bold">' + (p.active ? 'Switch off' : 'Switch on') + '</button></td></tr>';
+        }).join('') : '<tr><td colspan="6" class="p-6 text-center text-on-surface-variant">No codes yet. Make the first one above.</td></tr>';
+      } catch (e) { tb.innerHTML = '<tr><td colspan="6" class="p-4 text-center text-error font-bold">' + escapeHtml(e.message) + '</td></tr>'; }
+    }
+    async function createPromo() {
+      const msg = document.getElementById('pc-msg'), g = (i) => document.getElementById(i).value.trim(), n = (i) => (g(i) ? Number(g(i)) : undefined);
+      const body = { code: g('pc-code'), kind: g('pc-kind'), value: n('pc-value'), maxDiscountMWK: n('pc-max'), maxUses: n('pc-uses'), perUserLimit: n('pc-per') || 1, firstRideOnly: document.getElementById('pc-first').checked, description: g('pc-desc') || undefined, expiresAt: g('pc-exp') ? new Date(g('pc-exp') + 'T23:59:59Z').toISOString() : undefined };
+      Object.keys(body).forEach((k) => body[k] === undefined && delete body[k]);
+      msg.className = 'text-xs mt-2 font-semibold'; msg.textContent = 'Saving...';
+      try {
+        const res = await authFetch('/api/admin/promos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const d = await res.json();
+        if (!res.ok) throw new Error((d.details && d.details[0] && d.details[0].message) || d.error || 'Could not save');
+        msg.textContent = 'Code ' + d.promo.code + ' is live.'; ['pc-code', 'pc-value', 'pc-max', 'pc-uses', 'pc-desc', 'pc-exp'].forEach((i) => { document.getElementById(i).value = ''; }); loadPromos();
+      } catch (e) { msg.className = 'text-xs mt-2 font-semibold text-error'; msg.textContent = e.message; }
+    }
+    async function togglePromo(id, active) {
+      try { await authFetch('/api/admin/promos/' + encodeURIComponent(id), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active }) }); } catch (_) {}
+      loadPromos();
+    }
     async function loadUsers() {
       const tb = document.getElementById('users-tbody'); if (!tb) return;
       const q = document.getElementById('users-q').value.trim(), role = document.getElementById('users-role').value, status = document.getElementById('users-status').value;
