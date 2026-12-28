@@ -455,3 +455,41 @@ html, body { background: var(--bg); }
 :root[data-bigtext] .btn { min-height: 60px; font-size: 19px; } :root[data-bigtext] .btn-sm { min-height: 48px; font-size: 16px; }
 :root[data-bigtext] .r-title { font-size: 18px; } :root[data-bigtext] .r-sub { font-size: 15px; } :root[data-bigtext] .topbar h1 { font-size: 23px; }
 :root[data-bigtext] .tab { font-size: 13.5px; } :root[data-bigtext] .input, :root[data-bigtext] input, :root[data-bigtext] select, :root[data-bigtext] textarea { font-size: 18px; }
+
+/* ============================================================ colour and comfort layer (ride types, progress, themes, celebrations) */
+:root { --c-moto: #1FA971; --c-auto: #F2A900; --c-cab: #2F7DE1; --c-ok: #1FA971; --c-warn: #F2A900; --c-bad: #E5484D; }
+.tier[data-t="moto"] { --tc: var(--c-moto); } .tier[data-t="auto"] { --tc: var(--c-auto); } .tier[data-t="cab"] { --tc: var(--c-cab); }
+.tier[data-t] .t-ic { background: color-mix(in srgb, var(--tc) 16%, transparent); color: var(--tc); }
+.tier[data-t].on { border-color: var(--tc); background: color-mix(in srgb, var(--tc) 9%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tc) 14%, transparent); }
+.tier[data-t].on .t-ic { background: var(--tc); color: #fff; }
+.tier[data-t] .t-fare { color: var(--tc); }
+.chip[data-q="0"] { border-color: rgba(31,169,113,.45); } .chip[data-q="1"] { border-color: rgba(229,72,77,.4); } .chip[data-q="2"] { border-color: rgba(242,169,0,.55); } .chip[data-q="3"] { border-color: rgba(47,125,225,.45); }
+.badge-ok { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px; font-size: 12px; font-weight: 700; background: rgba(31,169,113,.14); color: #138556; }
+/* ride progress: four steps with a little vehicle on the line */
+.rprog { display: flex; align-items: center; margin: 14px 2px 4px; }
+.rprog .st { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--surface-3); color: var(--text-faint); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; transition: background .3s, color .3s; }
+.rprog .ln { flex: 1; height: 4px; background: var(--surface-3); border-radius: 4px; margin: 0 4px; position: relative; overflow: hidden; }
+.rprog .ln i { position: absolute; inset: 0; width: 0; background: var(--c-ok); border-radius: 4px; transition: width .6s; }
+.rprog .st.done { background: var(--c-ok); color: #fff; } .rprog .st.now { background: var(--c-auto); color: #fff; box-shadow: 0 0 0 5px rgba(242,169,0,.2); }
+.rprog-l { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-dim); margin: 0 -4px 4px; }
+/* celebrations (a few light pieces, nothing heavy for cheap phones) */
+.confetti { position: fixed; inset: 0; pointer-events: none; z-index: 9999; overflow: hidden; }
+.confetti b { position: absolute; top: -14px; width: 9px; height: 14px; border-radius: 2px; animation: cfall 2.4s ease-in forwards; }
+@keyframes cfall { to { transform: translateY(105vh) rotate(540deg); opacity: .9; } }
+.streak { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 16px; background: linear-gradient(90deg, rgba(242,169,0,.18), rgba(31,169,113,.14)); font-weight: 700; }
+:root[data-lowdata] .confetti { display: none; }
+/* sunlight mode: stronger contrast for bright outdoor screens */
+:root[data-theme="sun"] { --text: #000; --text-dim: #1E2228; --text-faint: #3F454E; --line: rgba(0,0,0,.35); --line-strong: rgba(0,0,0,.6); --surface: #fff; --surface-2: #fff; --bg: #fff; --card-shadow: 0 0 0 2px #000; --sheet-bg: #fff; --glass: #fff; --glass-2: #fff; }
+:root[data-theme="sun"] .btn-gold { background: #000; color: #fff; }
+/* night mode: easy on the eyes and the battery */
+:root[data-theme="night"] { color-scheme: dark; --midnight-950: #0E1114; --midnight-900: #141820; --midnight-800: #1A1F27; --midnight-700: #20262F; --midnight-600: #2A313B; --midnight-500: #38414D;
+  --silver-50: #14171B; --silver-100: #F2F4F7; --silver-200: #E2E6EB; --silver-300: #C5CBD3; --silver-400: #A3ABB6; --silver-500: #8A929D; --silver-600: #6E7681;
+  --steel-200: #C5CBD3; --steel-300: #D3D8DF; --steel-400: #AEB5BF; --steel-500: #8F97A3; --gold-300: #E6E9ED; --gold-400: #F2F4F7; --gold-200: #C5CBD3;
+  --bg: #0E1114; --bg-grad: radial-gradient(70% 45% at 10% 0%, rgba(60,70,84,.5), rgba(0,0,0,0) 65%); --surface: rgba(34,40,49,.8); --surface-2: rgba(34,40,49,.65); --surface-3: rgba(58,66,78,.7);
+  --line: rgba(255,255,255,.10); --line-strong: rgba(255,255,255,.22); --text: #F2F4F7; --text-dim: #A3ABB6; --text-faint: #7C848F; --on-cta: #0E1114;
+  --glass: rgba(26,31,39,.85); --glass-2: rgba(26,31,39,.8); --sheet-bg: rgba(24,29,36,.92); --scrim: rgba(0,0,0,.55); --hero-glow: #20262F; --tint-rgb: 230, 233, 237; --tint2-rgb: 190, 198, 208;
+  --route: #7DB7FF; --route-under: rgba(0,0,0,.6); --card-shadow: 0 8px 28px rgba(0,0,0,.35); }
+:root[data-theme="night"] .map-wrap, :root[data-theme="night"] .leaflet-container { background: #1A1F27; }
+:root[data-theme="night"] .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.9); }
+:root[data-theme="night"] .plate, :root[data-theme="night"] .marker.vehicle { background: #20262F; color: #F2F4F7; }
+:root[data-theme="night"] .btn-gold { background: linear-gradient(180deg, #F2F4F7, #D3D8DF); }

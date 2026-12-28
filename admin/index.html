@@ -134,6 +134,11 @@
           <span>Users &amp; Accounts</span>
         </button>
 
+        <button onclick="switchAdminTab('insights')" id="tab-btn-insights" class="admin-nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-semibold text-xs text-on-surface-variant hover:bg-surface-container transition-colors">
+          <span class="material-symbols-outlined text-[20px]">insights</span>
+          <span>Insights</span>
+        </button>
+
         <button onclick="switchAdminTab('promos')" id="tab-btn-promos" class="admin-nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-semibold text-xs text-on-surface-variant hover:bg-surface-container transition-colors">
           <span class="material-symbols-outlined text-[20px]">sell</span>
           <span>Promo codes</span>
@@ -922,6 +927,14 @@
         <div id="users-total" class="text-[11px] text-on-surface-variant"></div>
       </section>
 
+      <!-- INSIGHTS -->
+      <section id="tab-insights" class="admin-panel hidden flex flex-col gap-4">
+        <div class="flex items-center justify-between"><div><h2 class="text-lg font-extrabold text-on-surface">Insights</h2><p class="text-xs text-on-surface-variant">Where riders are not being served, what needs you now, and who to look at. A flag is a reason to look, not proof.</p></div><button onclick="loadInsights()" class="px-3 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold">Refresh</button></div>
+        <div id="ins-attn" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
+        <div class="bg-surface-container-lowest rounded-2xl p-4 border border-outline-variant/30 shadow-sm"><div class="text-xs font-extrabold uppercase tracking-wider text-on-surface-variant mb-1">Demand zones (last 7 days)</div><p class="text-[11px] text-on-surface-variant mb-3">Squares of about 1 km where riders asked for rides. Red means many went unserved: ask captains to wait there.</p><div id="ins-zones" class="flex flex-col gap-2"></div></div>
+        <div class="bg-surface-container-lowest rounded-2xl p-4 border border-outline-variant/30 shadow-sm"><div class="text-xs font-extrabold uppercase tracking-wider text-on-surface-variant mb-3">Worth a look (last 30 days)</div><div id="ins-flags" class="flex flex-col gap-2"></div></div>
+      </section>
+
       <!-- PROMO CODES -->
       <section id="tab-promos" class="admin-panel hidden flex flex-col gap-4">
         <div><h2 class="text-lg font-extrabold text-on-surface">Promo codes</h2><p class="text-xs text-on-surface-variant">A percentage code is limited to 30%, because the discount comes out of Aarohan's 30% commission. The captain's 70% is never reduced.</p></div>
@@ -1195,6 +1208,8 @@
       else if (tabName === 'audit') { loadAudit(1); }
       else if (tabName === 'overview') {
         loadOverview();
+      } else if (tabName === 'insights') {
+        loadInsights();
       } else if (tabName === 'promos') {
         loadPromos();
       } else if (tabName === 'users') {
@@ -1899,6 +1914,20 @@
     // =========================================================================
     // USERS & ACCOUNTS
     // =========================================================================
+    // INSIGHTS
+    async function loadInsights() {
+      const zEl = document.getElementById('ins-zones'), fEl = document.getElementById('ins-flags'), aEl = document.getElementById('ins-attn'); if (!zEl) return;
+      zEl.innerHTML = fEl.innerHTML = '<div class="text-xs text-on-surface-variant">Loading...</div>';
+      try {
+        const res = await authFetch('/api/admin/insights'); const d = await res.json(); if (!res.ok) throw new Error(d.error || 'Could not load');
+        const tile = (n, label, bad) => '<div class="rounded-2xl p-3 border ' + (bad && n > 0 ? 'border-error bg-error/10' : 'border-outline-variant/30 bg-surface-container-lowest') + '"><div class="text-2xl font-extrabold">' + n + '</div><div class="text-[11px] text-on-surface-variant font-semibold">' + label + '</div></div>';
+        aEl.innerHTML = tile(d.attention.activeSos, 'Active SOS alerts', true) + tile(d.attention.nearCommissionLimit, 'Captains near the commission limit', true) + tile(d.attention.onlineWithoutGps, 'Online captains with no location', true) + tile(d.zones.filter((z) => z.unservedPct >= 50).length, 'Zones with half the rides unserved', true);
+        zEl.innerHTML = d.zones.length ? d.zones.map((z) => { const col = z.unservedPct >= 50 ? '#E5484D' : z.unservedPct >= 20 ? '#F2A900' : '#1FA971'; const link = 'https://www.openstreetmap.org/?mlat=' + z.lat + '&mlon=' + z.lng + '#map=16/' + z.lat + '/' + z.lng;
+          return '<div class="flex items-center gap-3 text-xs"><div style="width:10px;height:36px;border-radius:6px;background:' + col + '"></div><div class="flex-1"><b>' + z.requests + ' requests</b>, ' + z.unserved + ' unserved (' + z.unservedPct + '%)<div class="text-on-surface-variant">' + z.lat + ', ' + z.lng + '</div></div><a href="' + link + '" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg border border-outline-variant/50 font-bold">See on map</a></div>'; }).join('') : '<div class="text-xs text-on-surface-variant">Not enough rides yet to find zones.</div>';
+        const lab = { DRIVER_CANCELS: 'Captain cancels often', RIDER_CANCELS: 'Rider cancels often', PROMO_HEAVY: 'Many promo codes' };
+        fEl.innerHTML = d.flags.length ? d.flags.map((f) => '<div class="flex items-center gap-3 text-xs"><div class="flex-1"><b>' + escapeHtml(f.name) + '</b> <span class="text-on-surface-variant">' + (lab[f.kind] || f.kind) + '</span><div class="text-on-surface-variant">' + escapeHtml(f.detail) + '</div></div><button onclick="switchAdminTab(\'users\')" class="px-3 py-1.5 rounded-lg border border-outline-variant/50 font-bold">Open Users</button></div>').join('') : '<div class="text-xs text-on-surface-variant">Nothing unusual right now.</div>';
+      } catch (e) { zEl.innerHTML = fEl.innerHTML = '<div class="text-xs text-error font-bold">' + escapeHtml(e.message) + '</div>'; }
+    }
     // PROMO CODES
     async function loadPromos() {
       const tb = document.getElementById('promos-tbody'); if (!tb) return;
@@ -1949,7 +1978,7 @@
         const u = d.user, isAdmin = (window.__adminRole || 'ADMIN') === 'ADMIN';
         document.getElementById('um-body').innerHTML =
           '<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="font-size:22px;font-weight:800;margin:0">' + escapeHtml(u.name || 'Account') + ' <span style="font-size:12px;font-weight:700;color:#5E6672">' + (u.role === 'DRIVER' ? 'Driver' : 'Rider') + ' &middot; ' + escapeHtml(u.status) + '</span></h2><button id="um-x" style="padding:8px 14px;border-radius:10px;border:1px solid #CBD0D6;background:#fff;font-weight:700;cursor:pointer">Close</button></div>' +
-          '<p style="font-size:12px;color:#8A5A00;margin:8px 0">This view is logged.</p><table>' + row('Phone', u.phone) + row('Email', u.email) + row('Gender', u.gender) + row('Date of birth', u.dateOfBirth) + row('Joined', String(u.createdAt || '').slice(0, 10)) + row('Referral code', u.referralCode) + row('Referred by', u.referredBy && u.referredBy.name) + row('People referred', String(u.referredCount)) +
+          (u.phone ? '<a href="' + ('https://wa.' + 'me/' + String(u.phone).replace(/[^0-9]/g, '').replace(/^0/, '265')) + '" target="_blank" rel="noopener" style="display:inline-block;margin-top:8px;padding:6px 12px;border-radius:10px;background:#1FA971;color:#fff;font-weight:700;font-size:12px;text-decoration:none">Message on WhatsApp</a>' : '') + '<p style="font-size:12px;color:#8A5A00;margin:8px 0">This view is logged.</p><table>' + row('Phone', u.phone) + row('Email', u.email) + row('Gender', u.gender) + row('Date of birth', u.dateOfBirth) + row('Joined', String(u.createdAt || '').slice(0, 10)) + row('Referral code', u.referralCode) + row('Referred by', u.referredBy && u.referredBy.name) + row('People referred', String(u.referredCount)) +
           (u.driver ? row('Driver status', u.driver.approvalStatus) + row('Vehicle', u.driver.vehicle ? [u.driver.vehicle.type, u.driver.vehicle.makeModel, u.driver.vehicle.color, u.driver.vehicle.plateNumber].filter(Boolean).join(' · ') : '') : '') + '</table>' +
           '<div style="display:flex;gap:10px;margin:14px 0"><div style="flex:1;background:#F4F5F7;border-radius:12px;padding:12px"><b style="font-size:20px">' + d.stats.completed + '</b><div style="font-size:12px;color:#5E6672">Completed trips</div></div><div style="flex:1;background:#F4F5F7;border-radius:12px;padding:12px"><b style="font-size:20px">' + d.stats.cancelled + '</b><div style="font-size:12px;color:#5E6672">Cancelled trips</div></div></div>' +
           (d.money ? '<div style="display:flex;gap:10px;margin:0 0 14px"><div style="flex:1;background:#F4F5F7;border-radius:12px;padding:12px"><b style="font-size:16px">' + mk(d.money.gross) + '</b><div style="font-size:12px;color:#5E6672">' + (u.role === 'DRIVER' ? 'Fares collected' : 'Total spent') + '</div></div>' + (u.role === 'DRIVER' ? '<div style="flex:1;background:#F4F5F7;border-radius:12px;padding:12px"><b style="font-size:16px">' + mk(d.money.driverShare) + '</b><div style="font-size:12px;color:#5E6672">Driver earned</div></div><div style="flex:1;background:#F4F5F7;border-radius:12px;padding:12px"><b style="font-size:16px">' + mk(d.money.commission) + '</b><div style="font-size:12px;color:#5E6672">Aarohan commission</div></div>' : '') + '</div>' : '') +

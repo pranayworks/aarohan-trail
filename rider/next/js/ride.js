@@ -355,6 +355,14 @@
         map.fitBounds(route.getBounds(), { paddingTopLeft: [40, 90], paddingBottomRight: [40, 360], maxZoom: 16 });
       }
 
+      // Four steps with a coloured line, so progress can be read without reading words.
+      function stepHtml(st, parcel) {
+        var idx = st === 'IN_TRANSIT' ? 3 : st === 'ARRIVED' ? 2 : 1;
+        var names = ['Booked', 'Coming', parcel ? 'At pickup' : 'Arrived', parcel ? 'Delivering' : 'On the way'], h = '<div class="rprog">';
+        for (var i = 0; i < 4; i++) { h += '<span class="st ' + (i < idx ? 'done' : i === idx ? 'now' : '') + '">' + (i < idx ? '&#10003;' : (i === idx ? AR.icon(AR.vehicleIcon(T.tierId || 'auto'), 14) : (i + 1))) + '</span>'; if (i < 3) h += '<span class="ln"><i style="width:' + (i < idx ? '100%' : '0') + '"></i></span>'; }
+        return h + '</div><div class="rprog-l">' + names.map(function (n) { return '<span>' + n + '</span>'; }).join('') + '</div>';
+      }
+
       function paint() {
         var t = tripNow(), d = driverOf(t), v = dVeh(d), st = t.status || 'DRIVER_ARRIVING';
         var sheet = AR.$('#tsheet', el);
@@ -365,9 +373,9 @@
         else if (st === 'ARRIVED') eta = isParcel ? 'Give the pickup code to your captain' : 'Share your PIN to start the ride';
         var pinHtml = (st !== 'IN_TRANSIT' && t.pin) ? '<div class="pin-card mt12"><div><div class="small gold" style="font-weight:700">' + (isParcel ? 'Pickup code' : 'Your PIN') + '</div><div class="tiny dim">' + (isParcel ? 'Give it to the captain when they collect the parcel.' : 'Tell it to your captain only when you board.') + '</div></div><div class="pin-digits">' + String(t.pin).split('').map(function (c) { return '<b>' + AR.esc(c) + '</b>'; }).join('') + '</div></div>' : '';
         var delHtml = (isParcel && t.deliveryCode) ? '<div class="pin-card mt12" style="border-color:rgba(var(--tint2-rgb), .45);background:rgba(var(--tint2-rgb), .08)"><div><div class="small steel" style="font-weight:700">Delivery code</div><div class="tiny dim">Share it with the receiver. They give it to the captain on delivery.</div></div><div class="pin-digits">' + String(t.deliveryCode).split('').map(function (c) { return '<b style="border-color:var(--steel-400);color:var(--steel-200)">' + AR.esc(c) + '</b>'; }).join('') + '</div></div>' : '';
-        sheet.innerHTML = '<div class="sheet-handle"></div><div class="status-line">' + headline + '</div><div class="dim" style="margin-top:2px" id="eta-line">' + AR.esc(eta) + '</div><div class="small" style="margin-top:2px;color:var(--gold-300)" id="loc-age"></div><div class="small" id="ins-badge" style="margin-top:6px;display:' + (R.insuredFor === (t.id || '') && R.insured ? 'block' : 'none') + '">' + AR.icon('shieldCheck', 14, 'gold') + ' Captain has passenger insurance (checked by Aarohan)</div>' +
+        sheet.innerHTML = '<div class="sheet-handle"></div><div class="status-line">' + headline + '</div><div class="dim" style="margin-top:2px" id="eta-line">' + AR.esc(eta) + '</div><div class="small" style="margin-top:2px;color:var(--gold-300)" id="loc-age"></div>' + stepHtml(st, isParcel) + '<div class="small" id="ins-badge" style="margin-top:6px;display:' + (R.insuredFor === (t.id || '') && R.insured ? 'block' : 'none') + '">' + AR.icon('shieldCheck', 14, 'gold') + ' Captain has passenger insurance (checked by Aarohan)</div>' +
           '<div class="hstack gap12 mt16"><div class="avatar">' + AR.esc(AR.fmt.initials(dName(d))) + '</div><div class="grow" style="min-width:0"><div style="font-weight:700;font-size:17px" class="ellipsis">' + AR.esc(dName(d)) + '</div>' +
-          '<div class="hstack gap8 small dim">' + AR.icon('star', 14, 'gold') + '<span>' + (d && d.rating ? Number(d.rating).toFixed(1) : '5.0') + '</span><span>·</span><span class="ellipsis">' + AR.esc(v.model + (v.color ? ', ' + v.color : '')) + '</span></div></div>' +
+          '<div class="hstack gap8 small dim"><span class="badge-ok">&#10003; Verified captain</span>' + AR.icon('star', 14, 'gold') + '<span>' + (d && d.rating ? Number(d.rating).toFixed(1) : '5.0') + '</span><span>·</span><span class="ellipsis">' + AR.esc(v.model + (v.color ? ', ' + v.color : '')) + '</span></div></div>' +
           (v.plate ? '<span class="plate">' + AR.esc(v.plate) + '</span>' : '') + '</div>' + pinHtml + delHtml +
           '<div class="actions"><button class="action" id="a-call">' + AR.icon('phone', 22) + '<span>Call</span></button><button class="action" id="a-chat">' + AR.icon('chat', 22) + '<span>Chat</span><span id="chat-unread-dot" class="chat-dot hidden"></span></button><button class="action" id="a-share">' + AR.icon('share', 22) + '<span>Share</span></button><button class="action" id="a-more">' + AR.icon('settings', 22) + '<span>Trip</span></button></div>' +
           (st === 'IN_TRANSIT' ? '' : '<button class="btn btn-ghost" id="a-cancel" style="width:100%;margin-top:8px">Cancel trip</button>');
@@ -464,6 +472,21 @@
         '<div class="chips mt16" id="tags" style="justify-content:center"></div><textarea class="textarea mt16 hide" id="comment" maxlength="300" placeholder="Anything else? (optional)"></textarea>' +
         '<div class="stack gap12 mt24"><button class="btn btn-gold" id="submit" disabled>Submit rating</button><button class="btn btn-ghost" style="width:100%" id="issue">Report a problem with this trip</button><button class="btn btn-ghost" style="width:100%" id="skip">Done</button></div></div>';
       (function () { var slot = document.createElement('div'); slot.className = 'hide'; slot.style.marginTop = '16px'; var c = AR.$('.card', el); if (c && c.parentNode) c.parentNode.insertBefore(slot, c.nextSibling); AR.ads.mount(slot, 'RIDER', 'COMPLETED'); })();
+      // A small celebration, a day-streak note and a fare splitter for friends who ride together.
+      try {
+        var L2 = window.aarohanLook, nt = L2 && L2.noteTrip(), card0 = AR.$('.card', el);
+        if (nt && card0) {
+          var extra = document.createElement('div'); extra.className = 'mt16';
+          var msg = nt.n === 1 ? 'Your first trip with Aarohan. Welcome!' : (nt.milestone ? 'Trip number ' + nt.n + '. Thank you for riding with us!' : '');
+          extra.innerHTML = (msg ? '<div class="streak">&#127881; ' + AR.esc(msg) + '</div>' : '') + (nt.streak >= 2 ? '<div class="streak mt8">&#128293; ' + nt.streak + ' days in a row</div>' : '') +
+            (!isParcel && Number(t.fareMWK) > 0 ? '<div class="card mt8"><div class="hstack"><b class="grow">Riding with friends? Split the fare</b><div class="hstack gap8"><button class="btn btn-sm btn-line" id="sp-m" aria-label="Fewer">-</button><b id="sp-n" style="min-width:18px;text-align:center">2</b><button class="btn btn-sm btn-line" id="sp-p" aria-label="More">+</button></div></div><div class="num big mt8" id="sp-out"></div></div>' : '');
+          card0.parentNode.insertBefore(extra, card0.nextSibling);
+          if (nt.milestone && L2) L2.confetti(nt.n === 1 || nt.n % 10 === 0 ? 40 : 24);
+          var spn = 2, fare0 = Number(t.fareMWK) || 0, out = AR.$('#sp-out', extra);
+          var spPaint = function () { if (!out) return; AR.$('#sp-n', extra).textContent = spn; out.textContent = 'Each person: ' + AR.fmt.money(Math.ceil(fare0 / spn / 10) * 10); };
+          if (out) { AR.$('#sp-m', extra).addEventListener('click', function () { spn = Math.max(2, spn - 1); spPaint(); }); AR.$('#sp-p', extra).addEventListener('click', function () { spn = Math.min(8, spn + 1); spPaint(); }); spPaint(); }
+        }
+      } catch (_) {}
       var sEl = AR.$('#stars', el), tg = AR.$('#tags', el), submit = AR.$('#submit', el);
       tg.innerHTML = TAGS.map(function (x) { return '<button class="chip" data-tag="' + x + '">' + x + '</button>'; }).join('');
       AR.$$('[data-s]', sEl).forEach(function (b) { b.addEventListener('click', function () { stars = +b.dataset.s; AR.$$('[data-s]', sEl).forEach(function (x) { x.classList.toggle('on', +x.dataset.s <= stars); }); submit.disabled = false; AR.$('#comment', el).classList.remove('hide'); }); });

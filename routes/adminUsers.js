@@ -12,6 +12,11 @@ const auth = require('../middleware/auth');
 const router = express.Router();
 const STAFF = ['ADMIN', 'SUPPORT'];
 
+// GET /api/admin/insights: demand zones, fraud flags, extra attention counts (read only)
+router.get('/admin/insights', requireRole('ADMIN', 'SUPPORT', 'FINANCE'), async (req, res) => {
+  try { res.json({ success: true, ...(await require('../services/adminInsights').insights()) }); } catch (err) { res.status(500).json({ error: 'Could not load insights.' }); }
+});
+
 // GET /api/admin/overview: the numbers for the Overview page
 router.get('/admin/overview', requireRole('ADMIN', 'SUPPORT', 'FINANCE'), async (req, res) => {
   try { res.json({ success: true, ...(await require('../services/adminOverview').overview()) }); } catch (err) { res.status(500).json({ error: err.message }); }

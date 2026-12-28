@@ -1,0 +1,22 @@
+// Offline: demand zones, fraud flags, look helper, tracking steps. No database.
+const fs = require('fs'), path = require('path');
+const Module = require('module'), orig = Module._load;
+Module._load = function (req, ...a) { return /lib\/prisma$/.test(req) ? {} : orig.call(this, req, ...a); };
+const m = require('../services/adminInsights');
+let pass = 0, fail = 0; const ok = (c, msg) => { if (c) { pass++; console.log('  ok  ' + msg); } else { fail++; console.log('FAIL  ' + msg); } };
+const t = (lat, lng, status) => ({ pickupLat: lat, pickupLng: lng, status });
+const trips = [...Array(6).fill(0).map(() => t(-13.9831, 33.7783, 'NO_DRIVERS')), ...Array(3).fill(0).map(() => t(-13.9833, 33.7781, 'COMPLETED')), ...Array(4).fill(0).map(() => t(-13.90, 33.70, 'COMPLETED')), t(-13.5, 33.5, 'NO_DRIVERS')];
+const z = m.demandZones(trips);
+ok(z.length === 2, 'quiet squares (fewer than 3 requests) are left out');
+ok(z[0].unserved === 6 && z[0].requests === 9 && z[0].unservedPct === 67, 'worst square first, with unserved share');
+ok(z[1].unserved === 0, 'a well served square is listed after');
+const f = m.fraudFlags({ drivers: [{ id: 'd1', name: 'A', total: 10, cancelled: 5 }, { id: 'd2', name: 'B', total: 10, cancelled: 1 }, { id: 'd3', name: 'C', total: 3, cancelled: 3 }], riders: [{ id: 'r1', name: 'R', total: 10, cancelled: 7 }], promoUsers: [{ id: 'p1', name: 'P', count: 5 }, { id: 'p2', name: 'Q', count: 2 }] });
+ok(f.length === 3, 'three flags: cancelling captain, cancelling rider, promo-heavy rider');
+ok(!f.some((x) => x.id === 'd2' || x.id === 'd3' || x.id === 'p2'), 'normal people and tiny samples are not flagged');
+const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
+ok(/data-theme="night"/.test(read('rider/next/css/app.css')) && /data-theme="sun"/.test(read('rider/next/css/app.css')), 'night and sunlight looks exist');
+ok(/aarohan_look/.test(read('rider/next/index.html')) && /aarohan_look/.test(read('driver/next/index.html')), 'saved look applied before first paint in both apps');
+ok(/stepHtml/.test(read('rider/next/js/ride.js')) && /Verified captain/.test(read('rider/next/js/ride.js')), 'tracking shows progress steps and verified badge');
+ok(/noteTrip/.test(read('rider/next/js/ride.js')), 'finished trip celebrates, shows streak and fare split');
+ok(/tab-promos/.test(read('admin/index.html')), 'promo screen present');
+console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);

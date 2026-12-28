@@ -8,7 +8,7 @@
   <link rel="apple-touch-icon" href="/assets/brand/icon-192.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>Aarohan</title>
-  <script>try{localStorage.removeItem("aarohan_theme");if(localStorage.getItem("aarohan_lowdata")==="1"){document.documentElement.setAttribute("data-lowdata","");}if(localStorage.getItem("aarohan_bigtext")==="1"){document.documentElement.setAttribute("data-bigtext","");}}catch(e){}</script>
+  <script>try{localStorage.removeItem("aarohan_theme");if(localStorage.getItem("aarohan_lowdata")==="1"){document.documentElement.setAttribute("data-lowdata","");}if(localStorage.getItem("aarohan_bigtext")==="1"){document.documentElement.setAttribute("data-bigtext","");}var lk=localStorage.getItem("aarohan_look");if(lk==="night"||lk==="sun"){document.documentElement.setAttribute("data-theme",lk);}}catch(e){}</script>
   <link rel="icon" href="/rider/next/mark.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -53,6 +53,7 @@
   <script src="./js/map.js?v=1"></script>
   <script src="./js/ads.js?v=1"></script>
   <script src="./js/native.js?v=1"></script>
+  <script src="/shared/look.js?v=1"></script>
   <script src="./js/i18n.js?v=1"></script>
   <script src="./js/onboard.js?v=1"></script>
   <script src="./js/home.js?v=2"></script>
