@@ -153,6 +153,25 @@
           '<div class="section-title">Booking</div><div class="card">' + row('Booking number', String(tv.id).slice(0, 8).toUpperCase()) + '</div>' +
           (tv.tickets.length ? '<div class="section-title">Your tickets for this trip</div><div class="list">' + tv.tickets.map(function (k) { return '<button class="row" data-tk="' + AR.esc(k.id) + '"><span class="r-ic">' + AR.icon('ticket', 20) + '</span><span class="grow"><div class="r-title ellipsis">' + AR.esc(k.subject) + '</div><div class="r-sub">' + AR.esc(AR.fmt.cap(k.status)) + '</div></span><span class="r-end">' + AR.icon('chevronRight', 18) + '</span></button>'; }).join('') + '</div>' : '') +
           '<div class="stack gap12 mt24"><button class="btn btn-gold" id="raise">' + AR.icon('ticket', 20) + 'Raise a ticket about this trip</button>' + (tv.done ? '<button class="btn btn-line" id="receipt">' + AR.icon('share', 20) + 'Share receipt</button>' : '') + (tv.done && !tv.isParcel ? '<button class="btn btn-line" id="again">Book this trip again</button>' : '') + '</div>';
+        // Favourite captain: after a completed trip, one tap to ask for this captain first next time.
+        if (tv.done && !tv.isParcel && t.driverId && tv.driver) {
+          var favBox = document.createElement('div'); favBox.className = 'card mt16'; favBox.style.padding = '14px';
+          body.insertBefore(favBox, AR.$('#raise', body).parentNode);
+          var isFav = false;
+          var paintFav = function () {
+            favBox.innerHTML = '<div class="hstack" style="justify-content:space-between;gap:12px"><div><div class="r-title">' + AR.esc(String(tv.driver).split(' ')[0]) + (isFav ? ' is your favourite captain' : '') + '</div><div class="r-sub">' + (isFav ? 'We ask them first when you book, if they are free and nearby.' : 'Liked this ride? We will ask this captain first next time, if they are free and nearby.') + '</div></div><button class="btn ' + (isFav ? 'btn-line' : 'btn-gold') + ' btn-sm" id="fav-btn" style="white-space:nowrap">' + (isFav ? 'Remove' : 'Add') + '</button></div>';
+            AR.$('#fav-btn', favBox).addEventListener('click', async function () {
+              var b = this; b.classList.add('is-loading');
+              try {
+                if (isFav) await AR.api('/me/favourite-drivers/' + t.driverId, { method: 'DELETE' });
+                else await AR.api('/me/favourite-drivers', { method: 'POST', body: { tripId: tv.id } });
+                isFav = !isFav; AR.toast(isFav ? 'Added to your favourite captains.' : 'Removed.'); paintFav();
+              } catch (e) { b.classList.remove('is-loading'); AR.toast(e.message || 'Could not update. Try again.', 'gold'); }
+            });
+          };
+          paintFav();
+          AR.api('/me/favourite-drivers').then(function (r) { isFav = !!(r.favourites || []).filter(function (f) { return f.driverId === t.driverId; })[0]; paintFav(); }).catch(function () {});
+        }
         AR.$('#raise', body).addEventListener('click', function () { AR.nav.go('new-ticket', { tripId: tv.id, subject: (tv.isParcel ? 'Parcel to ' : 'Trip to ') + tv.to }); });
         AR.$$('[data-tk]', body).forEach(function (b) { b.addEventListener('click', function () { AR.nav.go('ticket', { id: b.dataset.tk }); }); });
         var rc = AR.$('#receipt', body);

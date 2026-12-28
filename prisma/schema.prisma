@@ -303,6 +303,7 @@ model User {
   @@index([role, status])
   emergencyContacts      EmergencyContact[]
   savedPlaces            SavedPlace[]
+  favouriteDrivers FavouriteDriver[] @relation("RiderFavouriteDrivers")
 }
 
 model Driver {
@@ -343,6 +344,7 @@ model Driver {
   @@index([userId])
   kyc               DriverKyc?
   liveness          DriverLiveness[]
+  favouritedBy FavouriteDriver[] @relation("DriverFavouritedBy")
 }
 
 model Vehicle {
@@ -945,6 +947,19 @@ model EmergencyContact {
   createdAt DateTime @default(now())
 
   @@index([userId])
+}
+
+// A captain a rider liked and wants first when they book. ADDITIVE: a new table only.
+model FavouriteDriver {
+  id        String   @id @default(uuid())
+  riderId   String
+  rider     User     @relation("RiderFavouriteDrivers", fields: [riderId], references: [id], onDelete: Cascade)
+  driverId  String
+  driver    Driver   @relation("DriverFavouritedBy", fields: [driverId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([riderId, driverId])
+  @@index([riderId])
 }
 
 model SavedPlace {

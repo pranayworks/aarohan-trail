@@ -311,6 +311,12 @@ class DispatchService {
       !pendingOfferDriverIds.has(d.driverId)
     );
 
+    // A rider's favourite captains are asked first (order only; busy, offline or far-away favourites are skipped as usual).
+    try {
+      const fav = require('./favourites');
+      eligible = fav.preferFavourites(eligible, await fav.favouriteIdsFor(trip.riderId));
+    } catch (_) { /* never let this block a ride */ }
+
     // Second chance: a captain who simply did not answer in 15 seconds (phone asleep, app just waking) is offered
     // the ride once more. A captain who pressed Decline is never asked again for this trip.
     if (eligible.length === 0) {

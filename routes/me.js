@@ -208,6 +208,39 @@ router.put('/me/emergency-contacts', requireAuth, validateBody(contactsSchema), 
 });
 
 // ---------------------------------------------------------------------------
+// Favourite captains: mark a captain from a completed trip; they are asked first on your next booking
+// ---------------------------------------------------------------------------
+router.get('/me/favourite-drivers', requireAuth, async (req, res) => {
+  try {
+    const rows = await prisma.favouriteDriver.findMany({
+      where: { riderId: req.user.id }, orderBy: { createdAt: 'desc' },
+      select: { id: true, driverId: true, driver: { select: { rating: true, user: { select: { name: true } }, vehicle: { select: { makeModel: true, color: true, plateNumber: true } } } } }
+    });
+    res.json({ success: true, favourites: rows.map((r) => ({ id: r.id, driverId: r.driverId, name: String((r.driver && r.driver.user && r.driver.user.name) || 'Captain').split(' ')[0], rating: r.driver && r.driver.rating, vehicle: r.driver && r.driver.vehicle ? { model: r.driver.vehicle.makeModel, color: r.driver.vehicle.color, plate: r.driver.vehicle.plateNumber } : null })) });
+  } catch (err) { res.status(500).json({ error: 'Could not load your favourite captains.' }); }
+});
+
+router.post('/me/favourite-drivers', requireAuth, validateBody(z.object({ tripId: z.string().uuid() })), async (req, res) => {
+  try {
+    // Only a captain you actually rode with on a completed trip can be added.
+    const trip = await prisma.trip.findFirst({ where: { id: req.body.tripId, riderId: req.user.id, status: 'COMPLETED', driverId: { not: null } }, select: { driverId: true } });
+    if (!trip) return res.status(404).json({ error: 'You can only add a captain from a trip you completed.' });
+    const count = await prisma.favouriteDriver.count({ where: { riderId: req.user.id } });
+    const already = await prisma.favouriteDriver.findUnique({ where: { riderId_driverId: { riderId: req.user.id, driverId: trip.driverId } } });
+    if (!already && count >= require('../services/favourites').MAX_FAVOURITES) return res.status(400).json({ error: 'You can keep up to ' + require('../services/favourites').MAX_FAVOURITES + ' favourite captains. Remove one first.' });
+    const fav = already || await prisma.favouriteDriver.create({ data: { riderId: req.user.id, driverId: trip.driverId } });
+    res.status(201).json({ success: true, id: fav.id, driverId: trip.driverId });
+  } catch (err) { res.status(500).json({ error: 'Could not add this captain.' }); }
+});
+
+router.delete('/me/favourite-drivers/:driverId', requireAuth, async (req, res) => {
+  try {
+    await prisma.favouriteDriver.deleteMany({ where: { riderId: req.user.id, driverId: req.params.driverId } });
+    res.json({ success: true });
+  } catch (err) { res.status(500).json({ error: 'Could not remove this captain.' }); }
+});
+
+// ---------------------------------------------------------------------------
 // Saved / trusted places (Home, Work, anything the rider chooses)
 // ---------------------------------------------------------------------------
 router.get('/me/places', requireAuth, async (req, res) => {
