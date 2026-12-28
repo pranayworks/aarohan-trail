@@ -13,7 +13,18 @@
   var cur = 'en';
   try { var s = localStorage.getItem('aarohan_lang'); if (s && D[s]) cur = s; } catch (_) {}
   AR.lang = { get: function () { return cur; }, chosen: function () { try { return !!localStorage.getItem('aarohan_lang'); } catch (_) { return true; } },
-    set: function (l) { if (!D[l]) return; cur = l; try { localStorage.setItem('aarohan_lang', l); } catch (_) {} document.documentElement.lang = l === 'ny' ? 'ny' : 'en'; } };
+    set: function (l) { if (!D[l]) return; cur = l; try { localStorage.setItem('aarohan_lang', l); } catch (_) {} document.documentElement.lang = l === 'ny' ? 'ny' : 'en'; if (l === 'ny') AR.lang.loadNy(); } };
+  // The Chichewa phrase book is about 30 KB. English users never download it; it is fetched only when Chichewa is chosen.
+  AR.lang.loadNy = function (cb) {
+    if (window.__nyLoaded || window.__nyLoading) { if (cb) setTimeout(cb, 0); return; }
+    window.__nyLoading = true;
+    var me = document.querySelector('script[src*="/js/i18n.js"]'), m = /[?&]v=([^&"]*)/.exec(me ? me.getAttribute('src') : '');
+    var el = document.createElement('script'); el.src = '/shared/i18n-ny.js' + (m ? '?v=' + m[1] : '');
+    el.onload = function () { window.__nyLoaded = true; window.__nyLoading = false; if (cb) cb(); };
+    el.onerror = function () { window.__nyLoading = false; if (cb) cb(); };
+    document.head.appendChild(el);
+  };
+  if (cur === 'ny') setTimeout(function () { AR.lang.loadNy(); }, 0);
   AR.lang.dict = D;
   AR.t = function (k) { return (D[cur] && D[cur][k]) || D.en[k] || k; };
 

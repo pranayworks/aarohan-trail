@@ -211,10 +211,16 @@
             this.socket = window.io(origin, {
               transports: ['websocket', 'polling'],
               auth: { token },
-              reconnectionAttempts: 15,
+              reconnectionAttempts: Infinity, // weak networks drop out for minutes: keep trying instead of giving up after a minute
               reconnectionDelay: 1000,
-              timeout: 6000
+              reconnectionDelayMax: 8000,
+              randomizationFactor: 0.5,
+              timeout: 10000
             });
+            // Reconnect straight away when the signal comes back or the app is brought to the front.
+            const wake = () => { try { if (this.socket && !this.socket.connected) { const t3 = window.aarohanAuth && window.aarohanAuth.getAccessToken(); if (t3) this.socket.auth = { token: t3 }; this.socket.connect(); } } catch (_) {} };
+            window.addEventListener('online', wake);
+            document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
 
             if (window.aarohanAuth) {
               window.aarohanAuth.activeSocket = this.socket;
@@ -239,8 +245,10 @@
               this.updateConnectionBadge(true);
             });
 
-            this.socket.on('disconnect', () => {
+            this.socket.on('disconnect', (reason) => {
               this.isRealtimeConnected = false;
+              // When the server itself closes the connection the browser does not retry by itself: do it here.
+              if (reason === 'io server disconnect') setTimeout(() => { try { this.socket.connect(); } catch (_) {} }, 1500);
               console.warn('[MwendoStateStore] 🔴 Disconnected from WebSocket Server');
               this.updateConnectionBadge(false);
             });

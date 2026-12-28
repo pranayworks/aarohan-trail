@@ -418,7 +418,8 @@ app.get('/api/map-config', (req, res) => {
 // APP_MIN_VERSION to force everyone below it to update. PLAY_STORE_URL is the listing link.
 const semverParts = (v) => String(v || '0').split('.').map((n) => parseInt(n, 10) || 0);
 const semverLess = (a, b) => { const x = semverParts(a), y = semverParts(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; };
-const BUILD_ID = process.env.RAILWAY_GIT_COMMIT_SHA || process.env.BUILD_ID || String(Date.now());
+// One id per deploy. It must NOT change when the server merely wakes up (Render free sleeps), or every phone would re-download every file.
+const BUILD_ID = process.env.RAILWAY_GIT_COMMIT_SHA || process.env.RENDER_GIT_COMMIT || process.env.SOURCE_VERSION || process.env.BUILD_ID || String(Date.now());
 app.get('/api/app-version', (req, res) => {
   const app_ = String(req.query.app || 'rider') === 'driver' ? 'DRIVER' : 'RIDER';
   const latest = process.env[`APP_${app_}_LATEST_VERSION`] || process.env.APP_LATEST_VERSION || '1.0.0';

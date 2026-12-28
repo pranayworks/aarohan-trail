@@ -249,6 +249,25 @@
     }
 
     // Authenticated API request wrapper (never fires before auth is ready; retries once on 401)
+    // A request on a weak network can stall forever. Give up after a time limit (25 s normally, 90 s for photo uploads)
+    // so the screen can say "try again" instead of spinning, and quietly try a plain read (GET) one more time.
+    async _timedFetch(url, init) {
+      const method = String((init && init.method) || 'GET').toUpperCase();
+      const isUpload = !!(init && init.body && typeof FormData !== 'undefined' && init.body instanceof FormData);
+      const limit = isUpload ? 90000 : 25000;
+      const attempt = async () => {
+        if (typeof AbortController === 'undefined' || (init && init.signal)) return fetch(url, init);
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), limit);
+        try { return await fetch(url, Object.assign({}, init, { signal: ctl.signal })); } finally { clearTimeout(timer); }
+      };
+      try { return await attempt(); } catch (err) {
+        if (method !== 'GET') throw err;
+        await new Promise((r) => setTimeout(r, 800));
+        return attempt();
+      }
+    }
+
     async fetchWithAuth(url, options = {}) {
       if (!this.isReady && !url.includes('/api/auth/')) {
         await this.whenReady();
@@ -264,7 +283,7 @@
         'Authorization': `Bearer ${token}`
       });
 
-      let res = await fetch(url, Object.assign({}, options, { headers }));
+      let res = await this._timedFetch(url, Object.assign({}, options, { headers }));
 
       // If token expired (401), attempt immediate refresh and retry request once
       if (res.status === 401) {
@@ -272,7 +291,7 @@
         const newToken = await this.refreshToken();
         if (newToken) {
           headers['Authorization'] = `Bearer ${newToken}`;
-          res = await fetch(url, Object.assign({}, options, { headers }));
+          res = await this._timedFetch(url, Object.assign({}, options, { headers }));
         }
       }
 
