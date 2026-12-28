@@ -142,8 +142,9 @@ class DispatchService {
       }
     }
 
-    // Fresh GPS first, then older fixes; each group nearest first
-    matches.sort((a, b) => (a.staleLocation - b.staleLocation) || (a.distanceKm - b.distanceKm));
+    // Closest ring first (within 1 km, then 3 km, then 7 km, then the rest). Inside a ring: fresh GPS first, then older fixes; each nearest first.
+    const ranked = require('./dispatchRank').rankDrivers(matches);
+    matches.length = 0; matches.push(...ranked);
 
     // Last resort for offers: captains who are online (right type, approved) but have never sent a position.
     // They cannot be ranked by distance, so they go to the very end of the queue.
