@@ -42,7 +42,8 @@ async function getFullTripRecord(tripId) {
         include: { messages: { orderBy: { createdAt: 'asc' } } },
         orderBy: { createdAt: 'desc' }
       },
-      parcelDetail: true
+      parcelDetail: true,
+      offers: { orderBy: { createdAt: 'asc' }, include: { driver: { select: { user: { select: { name: true } } } } } }
     }
   });
 

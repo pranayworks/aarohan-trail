@@ -493,3 +493,5 @@ html, body { background: var(--bg); }
 :root[data-theme="night"] .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.9); }
 :root[data-theme="night"] .plate, :root[data-theme="night"] .marker.vehicle { background: #20262F; color: #F2F4F7; }
 :root[data-theme="night"] .btn-gold { background: linear-gradient(180deg, #F2F4F7, #D3D8DF); }
+.match-card { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 16px; border: 2px solid; background: var(--surface-2); }
+.match-emoji { font-size: 34px; line-height: 1; }

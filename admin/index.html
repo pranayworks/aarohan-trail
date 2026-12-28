@@ -932,6 +932,7 @@
         <div class="flex items-center justify-between"><div><h2 class="text-lg font-extrabold text-on-surface">Insights</h2><p class="text-xs text-on-surface-variant">Where riders are not being served, what needs you now, and who to look at. A flag is a reason to look, not proof.</p></div><button onclick="loadInsights()" class="px-3 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold">Refresh</button></div>
         <div id="ins-attn" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
         <div class="bg-surface-container-lowest rounded-2xl p-4 border border-outline-variant/30 shadow-sm"><div class="text-xs font-extrabold uppercase tracking-wider text-on-surface-variant mb-1">Demand zones (last 7 days)</div><p class="text-[11px] text-on-surface-variant mb-3">Squares of about 1 km where riders asked for rides. Red means many went unserved: ask captains to wait there.</p><div id="ins-zones" class="flex flex-col gap-2"></div></div>
+        <div class="bg-surface-container-lowest rounded-2xl p-4 border border-outline-variant/30 shadow-sm"><div class="text-xs font-extrabold uppercase tracking-wider text-on-surface-variant mb-1">Captain health</div><p class="text-[11px] text-on-surface-variant mb-3">Captains scoring under 80 out of 100. Give them a friendly call before it becomes a problem.</p><div id="ins-captains" class="flex flex-col gap-2"></div></div>
         <div class="bg-surface-container-lowest rounded-2xl p-4 border border-outline-variant/30 shadow-sm"><div class="text-xs font-extrabold uppercase tracking-wider text-on-surface-variant mb-3">Worth a look (last 30 days)</div><div id="ins-flags" class="flex flex-col gap-2"></div></div>
       </section>
 
@@ -1877,6 +1878,7 @@
     // OVERVIEW
     // =========================================================================
     const mk = (n) => 'MK ' + Number(n || 0).toLocaleString();
+    function copyOwnerSummary(btn) { const t = window.__ownerSummary || ''; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = 'Copy for WhatsApp'; }, 1800); }).catch(() => { btn.textContent = 'Select the text and copy'; }); }
     async function loadOverview() {
       const body = document.getElementById('overview-body'); if (!body) return;
       try {
@@ -1889,6 +1891,12 @@
           '<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' + card('Driver applications', a.pendingApplications, 'waiting for review', 'drivers') + card('Commission payments', a.pendingPayments, 'waiting to be verified', 'cash-reconciliation') + card('Open tickets', a.openTickets, 'riders and drivers', 'disputes') + card('Drivers owe Aarohan', mk(a.commissionOwedMWK), 'cash trips not yet paid', 'cash-reconciliation') + '</div>' +
           '<div class="bg-surface-container-lowest rounded-2xl p-4 border border-outline-variant/30 shadow-sm"><div class="flex justify-between"><div class="text-xs font-extrabold uppercase tracking-wider text-on-surface-variant">Last 7 days</div><div class="text-xs font-bold">' + o.week.completed + ' rides, ' + mk(o.week.gross) + ' fares, ' + mk(o.week.commission) + ' commission</div></div>' +
           '<div style="display:flex;align-items:flex-end;gap:10px;height:150px;margin-top:14px">' + o.days.map((d) => '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%"><div style="font-size:10px;font-weight:700;margin-bottom:3px">' + (d.trips || '') + '</div><div style="width:100%;max-width:46px;border-radius:8px 8px 3px 3px;background:#5E6672;height:' + Math.max(3, Math.round(d.gross / maxG * 100)) + '%"></div><div style="font-size:10px;color:#5E6672;margin-top:5px">' + escapeHtml(d.date.slice(5)) + '</div></div>').join('') + '</div></div>';
+        try {
+          const mk = (n) => 'MK ' + Number(n || 0).toLocaleString('en-GB');
+          const txt = 'Aarohan, ' + new Date().toLocaleDateString('en-GB') + '\nRides finished today: ' + o.today.completed + ' (asked for ' + o.today.requested + ', cancelled ' + o.today.cancelled + ')\nMoney through the app today: ' + mk(o.today.gross) + '\nOur 30% today: ' + mk(o.today.commission) + '\nLast 7 days: ' + o.week.completed + ' rides, ' + mk(o.week.gross) + '\nCaptains online now: ' + o.driversOnline + '\nCommission captains owe us: ' + mk(a.commissionOwedMWK) + '\nWaiting for you: ' + a.pendingApplications + ' captain applications, ' + a.openTickets + ' open tickets, ' + a.pendingPayments + ' payments to confirm';
+          window.__ownerSummary = txt;
+          body.insertAdjacentHTML('beforeend', '<div class="bg-surface-container-lowest rounded-2xl p-4 border border-outline-variant/30 shadow-sm"><div class="flex items-center justify-between"><div class="text-xs font-extrabold uppercase tracking-wider text-on-surface-variant">Today in one message</div><button onclick="copyOwnerSummary(this)" class="px-3 py-1.5 rounded-lg bg-primary text-on-primary text-xs font-bold">Copy for WhatsApp</button></div><pre class="mt-2 text-xs whitespace-pre-wrap" style="font-family:inherit">' + escapeHtml(txt) + '</pre></div>');
+        } catch (_) {}
         loadAnalytics(body);
       } catch (e) { body.innerHTML = '<div class="p-6 text-center text-error font-bold">' + escapeHtml(e.message) + '</div>'; }
     }
@@ -1914,6 +1922,23 @@
     // =========================================================================
     // USERS & ACCOUNTS
     // =========================================================================
+    // ONE-CLICK TICKET ANSWERS
+    const TICKET_MACROS = [
+      ['Sorry, looking into it', 'We are sorry about this. We have started looking into your trip and will update you within 24 hours.'],
+      ['Wrong fare: checked', 'We checked your trip. The fare was worked out from the route and time shown on your receipt. If you still think it is wrong, reply with what you expected and we will look again.'],
+      ['Fare corrected', 'We reviewed your trip and found the fare was too high. We have corrected it and the difference will be taken off your next ride.'],
+      ['Captain warned', 'Thank you for telling us. We have spoken to the captain about this. If it happens again, please report it straight away.'],
+      ['Lost item: asked captain', 'We have asked your captain to check for your item. We will contact you as soon as we hear back.'],
+      ['Safety: we called you', 'Your safety matters most. Our team will phone you now. If you are in danger, call the police on 997.'],
+      ['Need more details', 'Please tell us what time this happened and what you saw, so we can check it properly.'],
+      ['Closed: resolved', 'We believe this is now resolved. If not, reply here and we will open it again.']
+    ];
+    function paintMacros() {
+      const box = document.getElementById('ticket-macros'); if (!box || box.dataset.done) return; box.dataset.done = '1';
+      box.innerHTML = TICKET_MACROS.map((m, i) => '<button type="button" data-mi="' + i + '" class="px-2.5 py-1 rounded-full border border-outline-variant/50 text-[10px] font-bold hover:bg-surface-container">' + m[0] + '</button>').join('');
+      box.addEventListener('click', (e) => { const b = e.target.closest('[data-mi]'); if (!b) return; const inp = document.getElementById('admin-ticket-reply-input'); if (inp) { inp.value = TICKET_MACROS[+b.dataset.mi][1]; inp.focus(); } });
+    }
+    document.addEventListener('DOMContentLoaded', paintMacros);
     // INSIGHTS
     async function loadInsights() {
       const zEl = document.getElementById('ins-zones'), fEl = document.getElementById('ins-flags'), aEl = document.getElementById('ins-attn'); if (!zEl) return;
@@ -1924,6 +1949,8 @@
         aEl.innerHTML = tile(d.attention.activeSos, 'Active SOS alerts', true) + tile(d.attention.nearCommissionLimit, 'Captains near the commission limit', true) + tile(d.attention.onlineWithoutGps, 'Online captains with no location', true) + tile(d.zones.filter((z) => z.unservedPct >= 50).length, 'Zones with half the rides unserved', true);
         zEl.innerHTML = d.zones.length ? d.zones.map((z) => { const col = z.unservedPct >= 50 ? '#E5484D' : z.unservedPct >= 20 ? '#F2A900' : '#1FA971'; const link = 'https://www.openstreetmap.org/?mlat=' + z.lat + '&mlon=' + z.lng + '#map=16/' + z.lat + '/' + z.lng;
           return '<div class="flex items-center gap-3 text-xs"><div style="width:10px;height:36px;border-radius:6px;background:' + col + '"></div><div class="flex-1"><b>' + z.requests + ' requests</b>, ' + z.unserved + ' unserved (' + z.unservedPct + '%)<div class="text-on-surface-variant">' + z.lat + ', ' + z.lng + '</div></div><a href="' + link + '" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg border border-outline-variant/50 font-bold">See on map</a></div>'; }).join('') : '<div class="text-xs text-on-surface-variant">Not enough rides yet to find zones.</div>';
+        const cEl = document.getElementById('ins-captains');
+        if (cEl) cEl.innerHTML = (d.captains || []).length ? d.captains.map((c) => { const col = c.score < 50 ? '#E5484D' : '#F2A900'; return '<div class="flex items-center gap-3 text-xs"><div style="min-width:44px;height:44px;border-radius:50%;background:' + col + ';color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center">' + c.score + '</div><div class="flex-1"><b>' + escapeHtml(c.name) + '</b><div class="text-on-surface-variant">' + escapeHtml(c.why.join(', ')) + '</div></div></div>'; }).join('') : '<div class="text-xs text-on-surface-variant">All captains look healthy.</div>';
         const lab = { DRIVER_CANCELS: 'Captain cancels often', RIDER_CANCELS: 'Rider cancels often', PROMO_HEAVY: 'Many promo codes' };
         fEl.innerHTML = d.flags.length ? d.flags.map((f) => '<div class="flex items-center gap-3 text-xs"><div class="flex-1"><b>' + escapeHtml(f.name) + '</b> <span class="text-on-surface-variant">' + (lab[f.kind] || f.kind) + '</span><div class="text-on-surface-variant">' + escapeHtml(f.detail) + '</div></div><button onclick="switchAdminTab(\'users\')" class="px-3 py-1.5 rounded-lg border border-outline-variant/50 font-bold">Open Users</button></div>').join('') : '<div class="text-xs text-on-surface-variant">Nothing unusual right now.</div>';
       } catch (e) { zEl.innerHTML = fEl.innerHTML = '<div class="text-xs text-error font-bold">' + escapeHtml(e.message) + '</div>'; }
@@ -2655,6 +2682,21 @@
         }
 
         // Timeline
+        try {
+          const oc = document.getElementById('inspect-offers-container'), wy = document.getElementById('inspect-why');
+          const offs = data.trip && data.trip.offers || [];
+          const nice = { PENDING: 'No answer yet', ACCEPTED: 'Accepted', DECLINED: 'Said no', EXPIRED: 'Did not answer in time', CANCELLED: 'Offer withdrawn' };
+          if (oc) oc.innerHTML = offs.length ? offs.map((o) => '<div class="flex justify-between"><span>' + escapeHtml((o.driver && o.driver.user && o.driver.user.name) || 'Captain') + ' <span class="text-on-surface-variant">' + new Date(o.createdAt).toLocaleTimeString() + '</span></span><b>' + (nice[o.status] || o.status) + '</b></div>').join('') : '<span class="text-on-surface-variant">No captain was asked.</span>';
+          const tr = data.trip || {}, hist = tr.statusHistory || [], last = hist[hist.length - 1];
+          const bits = [];
+          if (tr.cancelledBy) bits.push('Cancelled by ' + String(tr.cancelledBy).toLowerCase() + (tr.cancelReason ? ': "' + tr.cancelReason + '"' : '') + '.');
+          if (tr.cancellationFeeMWK > 0) bits.push('Cancellation fee recorded: MK ' + tr.cancellationFeeMWK + ' (not collected automatically).');
+          if (tr.status === 'NO_DRIVERS') bits.push('No captain accepted. ' + offs.length + ' were asked.');
+          if (tr.driverTipMWK > 0) bits.push('Rider offered MK ' + tr.driverTipMWK + ' extra to get a captain.');
+          if (tr.status === 'COMPLETED') bits.push('Completed normally.');
+          if (last && last.reason && !bits.length) bits.push(last.reason + '.');
+          if (wy) wy.textContent = bits.join(' ') || 'Still in progress.';
+        } catch (_) {}
         const timelineContainer = document.getElementById('inspect-timeline-container');
         if (timelineContainer) {
           const hist = trip.statusHistory || [];
@@ -3015,6 +3057,14 @@
         <span class="font-extrabold text-on-surface uppercase text-[10px] tracking-wider">State Transition Timeline</span>
         <div id="inspect-timeline-container" class="flex items-center gap-2 overflow-x-auto pb-1 text-[11px]"></div>
       </div>
+      <div class="bg-surface-container-low p-3.5 rounded-2xl border border-outline-variant/20 flex flex-col gap-2 text-xs">
+        <span class="font-extrabold text-on-surface uppercase text-[10px] tracking-wider">Captains who were asked</span>
+        <div id="inspect-offers-container" class="flex flex-col gap-1 text-[11px]"></div>
+      </div>
+      <div class="bg-surface-container-low p-3.5 rounded-2xl border border-outline-variant/20 flex flex-col gap-1 text-xs">
+        <span class="font-extrabold text-on-surface uppercase text-[10px] tracking-wider">Why it ended this way</span>
+        <div id="inspect-why" class="text-[12px]"></div>
+      </div>
     </div>
   </div>
 
@@ -3041,6 +3091,8 @@
       <span class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">Communication Thread</span>
       <div id="admin-ticket-messages-list" class="flex flex-col gap-2 max-h-48 overflow-y-auto p-2 bg-surface-container-low rounded-xl text-xs"></div>
 
+      <!-- One-click answers: tap to fill the reply, change it if needed, then press Reply -->
+      <div class="flex flex-wrap gap-1.5 pt-1" id="ticket-macros"></div>
       <!-- Admin Reply Box -->
       <div class="flex items-center gap-2 pt-1 border-t border-outline-variant/20">
         <input id="admin-ticket-reply-input" type="text" placeholder="Type official response..."

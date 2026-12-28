@@ -28,6 +28,17 @@ function fraudFlags({ drivers = [], riders = [], promoUsers = [] }, o = {}) {
   return out;
 }
 
+// Pure: a 0 to 100 health score for a captain with the reasons. Low scores get a friendly call, not a punishment.
+function healthScore(c) {
+  let score = 100; const why = [];
+  const rating = Number(c.rating == null ? 5 : c.rating);
+  if (rating < 4.5) { const d = Math.round((4.5 - rating) * 30); score -= Math.min(30, d); why.push('Rating ' + rating.toFixed(1)); }
+  if (c.trips >= 6 && c.cancelled / c.trips > 0.15) { score -= Math.min(30, Math.round((c.cancelled / c.trips) * 100)); why.push(Math.round((c.cancelled / c.trips) * 100) + '% cancelled by captain'); }
+  if (c.offers >= 8 && c.accepted / c.offers < 0.3) { score -= 15; why.push('Accepts only ' + Math.round((c.accepted / c.offers) * 100) + '% of offers'); }
+  if (c.docDays != null && c.docDays <= 14) { score -= c.docDays < 0 ? 25 : 10; why.push(c.docDays < 0 ? 'A document has expired' : 'A document expires in ' + c.docDays + ' days'); }
+  return { score: Math.max(0, Math.min(100, score)), why };
+}
+
 async function insights(now = new Date()) {
   const since = new Date(now.getTime() - 7 * 86400000), month = new Date(now.getTime() - 30 * 86400000);
   const [recent, drvTrips, rdrTrips, promo, sos, overLimit, noGps] = await Promise.all([
@@ -43,10 +54,24 @@ async function insights(now = new Date()) {
   const promoMap = new Map(); promo.forEach((p) => { const e = promoMap.get(p.userId) || { id: p.userId, name: 'Rider', count: 0 }; e.count++; promoMap.set(p.userId, e); });
   const heavy = [...promoMap.values()].filter((e) => e.count >= 4);
   if (heavy.length) { try { const us = await prisma.user.findMany({ where: { id: { in: heavy.map((e) => e.id) } }, select: { id: true, name: true } }); us.forEach((u) => { const e = promoMap.get(u.id); if (e) e.name = u.name || 'Rider'; }); } catch (_) {} }
+  let captains = [];
+  try {
+    const [drs, offs, kycs] = await Promise.all([
+      prisma.driver.findMany({ where: { approvalStatus: 'APPROVED' }, select: { id: true, rating: true, user: { select: { name: true } } }, take: 500 }),
+      prisma.tripOffer.findMany({ where: { createdAt: { gte: month } }, select: { driverId: true, status: true }, take: 20000 }),
+      prisma.driverKyc.findMany({ select: { driverId: true, licenseExpiry: true, registrationExpiry: true, insuranceExpiry: true } }).catch(() => [])
+    ]);
+    const tr = new Map(tally(drvTrips, 'driverId', () => '', 'CANCELLED_BY_DRIVER').map((e) => [e.id, e]));
+    const of = new Map(); offs.forEach((o) => { const e = of.get(o.driverId) || { n: 0, a: 0 }; e.n++; if (o.status === 'ACCEPTED') e.a++; of.set(o.driverId, e); });
+    const kd = new Map(kycs.map((k) => { const ds = [k.licenseExpiry, k.registrationExpiry, k.insuranceExpiry].filter(Boolean).map((d) => Math.floor((new Date(d).getTime() - now.getTime()) / 86400000)); return [k.driverId, ds.length ? Math.min(...ds) : null]; }));
+    captains = drs.map((d) => { const t = tr.get(d.id) || { total: 0, cancelled: 0 }, o = of.get(d.id) || { n: 0, a: 0 }; const h = healthScore({ rating: d.rating, trips: t.total, cancelled: t.cancelled, offers: o.n, accepted: o.a, docDays: kd.has(d.id) ? kd.get(d.id) : null }); return { id: d.id, name: (d.user && d.user.name) || 'Captain', ...h }; })
+      .filter((c) => c.score < 80).sort((a, b) => a.score - b.score).slice(0, 10);
+  } catch (_) {}
   return {
+    captains,
     zones: demandZones(recent),
     flags: fraudFlags({ drivers: tally(drvTrips, 'driverId', (t) => t.driver && t.driver.user && t.driver.user.name || 'Captain', 'CANCELLED_BY_DRIVER'), riders: tally(rdrTrips, 'riderId', (t) => t.rider && t.rider.name || 'Rider', 'CANCELLED_BY_RIDER'), promoUsers: [...promoMap.values()] }),
     attention: { activeSos: sos, nearCommissionLimit: overLimit, onlineWithoutGps: noGps }
   };
 }
-module.exports = { insights, demandZones, fraudFlags };
+module.exports = { insights, demandZones, fraudFlags, healthScore };

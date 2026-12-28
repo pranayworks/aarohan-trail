@@ -360,6 +360,42 @@
         fitAboveSheet();
       }
 
+      // The same colour and animal appear on the captain's phone, so you can be sure you are getting into the right vehicle.
+      function matchHtml(t) {
+        var m = t && t.id && window.aarohanLook && window.aarohanLook.matchCode(t.id); if (!m || (t.status === 'IN_TRANSIT')) return '';
+        return '<div class="match-card mt12" style="border-color:' + m.color + '"><span class="match-emoji">' + m.emoji + '</span><div class="grow"><div class="small dim">Match code: your captain\'s phone shows the same</div><b style="font-size:18px;color:' + m.color + '">' + m.name + '</b></div></div>';
+      }
+      // One place to fix the most common problems, instead of writing a ticket.
+      function openRescue() {
+        var t = tripNow();
+        AR.sheet.open({
+          html: '<h2>What is wrong?</h2><p class="dim small">Pick one and we do the right thing straight away.</p><div class="list mt16">' +
+            '<button class="row" id="rs-nc"><span class="grow"><div class="r-title">My captain is not coming</div><div class="r-sub">Cancel and find another captain now</div></span></button>' +
+            '<button class="row" id="rs-route"><span class="grow"><div class="r-title">Wrong route or strange driving</div><div class="r-sub">Tell our team about this trip</div></span></button>' +
+            '<button class="row" id="rs-fare"><span class="grow"><div class="r-title">The fare is wrong</div><div class="r-sub">Tell our team about this trip</div></span></button>' +
+            '<button class="row" id="rs-unsafe" style="border-color:var(--c-bad)"><span class="grow"><div class="r-title" style="color:var(--c-bad)">I feel unsafe</div><div class="r-sub">Send an emergency alert with your location</div></span></button></div>' +
+            '<button class="btn btn-ghost" style="width:100%;margin-top:8px" id="rs-x">Close</button>',
+          onOpen: function (c) {
+            AR.$('#rs-x', c.el).addEventListener('click', function () { c.close(); });
+            AR.$('#rs-unsafe', c.el).addEventListener('click', function () { c.close(); R.sos(); });
+            AR.$('#rs-route', c.el).addEventListener('click', function () { c.close(); AR.nav.go('new-ticket', { tripId: t.id, subject: 'Wrong route or driving concern' }); });
+            AR.$('#rs-fare', c.el).addEventListener('click', function () { c.close(); AR.nav.go('new-ticket', { tripId: t.id, subject: 'The fare is wrong' }); });
+            AR.$('#rs-nc', c.el).addEventListener('click', function () {
+              var btn = AR.$('#rs-nc', c.el); btn.classList.add('is-loading'); R.selfCancel = true;
+              var again = R.lastReq;
+              AR.store().cancelTrip('My captain is not moving', function () {
+                c.close(true);
+                if (!again) { AR.toast('Trip cancelled.'); return AR.nav.resetTo('home'); }
+                R.cur = null; R.selfCancel = false;
+                AR.store().requestTrip(Object.assign({}, again, { boostMWK: R.boost || 0 }), function (res) {
+                  if (res && res.success) { R.cur = res.trip; AR.toast('Looking for another captain.'); AR.nav.replace('searching'); } else { AR.toast((res && res.error) || 'Could not search again.', 'gold'); AR.nav.resetTo('home'); }
+                });
+              });
+            });
+          }
+        });
+      }
+
       // Four steps with a coloured line, so progress can be read without reading words.
       function stepHtml(st, parcel) {
         var idx = st === 'IN_TRANSIT' ? 3 : st === 'ARRIVED' ? 2 : 1;
@@ -383,7 +419,7 @@
           '<div class="hstack gap8 small dim"><span class="badge-ok">&#10003; Verified captain</span>' + AR.icon('star', 14, 'gold') + '<span>' + (d && d.rating ? Number(d.rating).toFixed(1) : '5.0') + '</span><span>·</span><span class="ellipsis">' + AR.esc(v.model + (v.color ? ', ' + v.color : '')) + '</span></div></div>' +
           (v.plate ? '<span class="plate">' + AR.esc(v.plate) + '</span>' : '') + '</div>' + pinHtml + delHtml +
           '<div class="actions"><button class="action" id="a-call">' + AR.icon('phone', 22) + '<span>Call</span></button><button class="action" id="a-chat">' + AR.icon('chat', 22) + '<span>Chat</span><span id="chat-unread-dot" class="chat-dot hidden"></span></button><button class="action" id="a-share">' + AR.icon('share', 22) + '<span>Share</span></button><button class="action" id="a-more">' + AR.icon('settings', 22) + '<span>Trip</span></button></div>' +
-          (st === 'IN_TRANSIT' ? '' : '<button class="btn btn-ghost" id="a-cancel" style="width:100%;margin-top:8px">Cancel trip</button>');
+          matchHtml(t) + '<button class="btn btn-line" id="a-rescue" style="width:100%;margin-top:10px">Need help with this trip?</button>' + (st === 'IN_TRANSIT' ? '' : '<button class="btn btn-ghost" id="a-cancel" style="width:100%;margin-top:8px">Cancel trip</button>');
         // The badge shows only when Aarohan has checked that this captain's policy covers passengers. No check, no badge.
         if (!isParcel && t.id && R.insuredFor !== t.id) {
           R.insuredFor = t.id; R.insured = false;
@@ -394,6 +430,7 @@
         AR.$('#a-chat', sheet).addEventListener('click', function () { window.openChatDrawer(); });
         AR.$('#a-share', sheet).addEventListener('click', function () { R.share(); });
         AR.$('#a-more', sheet).addEventListener('click', function () { R.tripSheet(); });
+        var rsb = AR.$('#a-rescue', sheet); if (rsb) rsb.addEventListener('click', openRescue);
         var c = AR.$('#a-cancel', sheet); if (c) c.addEventListener('click', function () { R.askCancel(true, function () { AR.toast('Trip cancelled.'); AR.nav.resetTo('home'); }); });
         if (R.fitFor !== st) { R.fitFor = st; setTimeout(fitAboveSheet, 120); }
         var cs = AR.store() && AR.store().chatState ? AR.store().chatState() : null; var dot = AR.$('#chat-unread-dot', sheet); if (dot && cs) dot.classList.toggle('hidden', !(cs.unread > 0));

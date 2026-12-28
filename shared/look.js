@@ -40,5 +40,13 @@
     } catch (_) {}
     return { n: n, streak: Math.max(1, streak), milestone: n === 1 || n % 10 === 0 || n === 5 };
   }
-  window.aarohanLook = { get: get, set: set, html: html, bind: bind, confetti: confetti, noteTrip: noteTrip };
+  // A colour and an animal made from the trip id, the same on both phones. Rider and captain compare them at pickup.
+  var COLS = [['Green', '#1FA971'], ['Blue', '#2F7DE1'], ['Orange', '#F2A900'], ['Red', '#E5484D'], ['Purple', '#8E5CF7'], ['Pink', '#E0489B']];
+  var ANIM = [['Lion', '\uD83E\uDD81'], ['Elephant', '\uD83D\uDC18'], ['Zebra', '\uD83E\uDD93'], ['Hippo', '\uD83E\uDD9B'], ['Giraffe', '\uD83E\uDD92'], ['Monkey', '\uD83D\uDC12'], ['Eagle', '\uD83E\uDD85'], ['Crocodile', '\uD83D\uDC0A']];
+  function matchCode(id) {
+    var h = 0, s = String(id || ''); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    var c = COLS[h % COLS.length], a = ANIM[Math.floor(h / 7) % ANIM.length];
+    return { color: c[1], name: c[0] + ' ' + a[0], emoji: a[1] };
+  }
+  window.aarohanLook = { get: get, set: set, html: html, bind: bind, confetti: confetti, noteTrip: noteTrip, matchCode: matchCode };
 })();
