@@ -29,7 +29,10 @@
       var map = AR.map.create(AR.$('#mp', el), { center: pt(T), zoom: 15 }), me = null;
       AR.map.marker(map, pt(T), 'steel'); AR.map.marker(map, dt(T), 'gold');
       var line = L.polyline([[T.pickupLat, T.pickupLng], [T.dropoffLat, T.dropoffLng]], { color: AR.css('--route'), weight: 4, dashArray: '6 9', opacity: 0.9 }).addTo(map);
-      map.fitBounds(line.getBounds(), { paddingTopLeft: [40, 90], paddingBottomRight: [40, 340], maxZoom: 16 });
+      // Fit the route into the part of the map above the bottom sheet, and again whenever the sheet changes height.
+      var sheetH = function () { var sh = AR.$('#sh', el); return Math.min(sh ? sh.offsetHeight : 320, Math.round((el.clientHeight || 640) * 0.74)); };
+      var refit = function () { try { map.invalidateSize(); map.fitBounds(line.getBounds(), { paddingTopLeft: [40, 90], paddingBottomRight: [40, sheetH() + 24], maxZoom: 16 }); } catch (_) {} };
+      refit(); setTimeout(refit, 400);
       D.onMove = function (c) { if (!me) me = AR.map.marker(map, c, 'vehicle', AR.icon('moto', 18)); else me.setLatLng([c.lat, c.lng]); };
       if (D.coords) D.onMove(D.coords);
 

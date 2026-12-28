@@ -346,13 +346,18 @@
         return Math.max(1, Math.round((6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) / 24) * 60));
       }
 
+      // Keep the route and the captain's dot in the part of the map the bottom sheet does not cover (the sheet grows and shrinks).
+      function sheetH() { var sh = AR.$('#tsheet', el); return Math.min(sh ? sh.offsetHeight : 320, Math.round((el.clientHeight || 640) * 0.74)); }
+      function fitAboveSheet() { if (!route) return; try { map.invalidateSize(); map.fitBounds(route.getBounds(), { paddingTopLeft: [40, 90], paddingBottomRight: [40, sheetH() + 24], maxZoom: 16 }); } catch (_) {} }
+      function keepDotVisible(ll) { try { var sz = map.getSize(), pt = map.latLngToContainerPoint(ll), limit = sz.y - sheetH() - 30; if (pt.y > limit) map.panBy([0, pt.y - limit], { animate: true }); else if (pt.y < 70) map.panBy([0, pt.y - 90], { animate: true }); } catch (_) {} }
+
       function drawRoute() {
         var coords = (T.quote && T.quote.route && T.quote.route.polyline && T.quote.route.polyline.length) ? T.quote.route.polyline : null;
         if (!coords || route) return;
         route = L.polyline(coords, { color: AR.css('--route'), weight: 5, opacity: 0.85, lineCap: 'round' }).addTo(map);
         if (T.pickup) AR.map.marker(map, T.pickup, 'steel');
         if (T.dest) AR.map.marker(map, T.dest, 'gold');
-        map.fitBounds(route.getBounds(), { paddingTopLeft: [40, 90], paddingBottomRight: [40, 360], maxZoom: 16 });
+        fitAboveSheet();
       }
 
       // Four steps with a coloured line, so progress can be read without reading words.
@@ -390,6 +395,7 @@
         AR.$('#a-share', sheet).addEventListener('click', function () { R.share(); });
         AR.$('#a-more', sheet).addEventListener('click', function () { R.tripSheet(); });
         var c = AR.$('#a-cancel', sheet); if (c) c.addEventListener('click', function () { R.askCancel(true, function () { AR.toast('Trip cancelled.'); AR.nav.resetTo('home'); }); });
+        if (R.fitFor !== st) { R.fitFor = st; setTimeout(fitAboveSheet, 120); }
         var cs = AR.store() && AR.store().chatState ? AR.store().chatState() : null; var dot = AR.$('#chat-unread-dot', sheet); if (dot && cs) dot.classList.toggle('hidden', !(cs.unread > 0));
       }
 
@@ -399,6 +405,7 @@
           var ll = [payload.lat, payload.lng];
           if (!vehicle) vehicle = L.marker(ll, { icon: AR.map.icon('vehicle', AR.icon(AR.vehicleIcon(T.tierId), 20)), interactive: false }).addTo(map); else vehicle.setLatLng(ll);
           R.driverLoc = { lat: payload.lat, lng: payload.lng }; R.driverLocAt = Date.now();
+          keepDotVisible(ll);
         }
         paint();
       };
